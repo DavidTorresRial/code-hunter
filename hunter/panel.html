@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code Hunter</title>
+<style>
+  /* Escala única de espacios: 4 · 8 · 12 · 16 · 24. Todo lo que va suelto en una pestaña queda a 16 px
+     de lo siguiente (rejilla con gap), así no hay márgenes distintos según quién pinte cada cosa. */
+  :root {
+    --bg: #0f0f0e; --card: #171716; --card2: #1f1f1d; --line: #2b2b28; --line2: #3a3a36; --text: #e8e6e1; --muted: #8e8b83;
+    --accent: #e3b341; --accent-soft: rgba(227,179,65,.12); --on-accent: #17150f; --ok: #6fbf73; --warn: #e3b341; --danger: #e5675f;
+    --sent: #8fb5d9; --hot: #e3b341; --shadow: 0 2px 10px rgba(0,0,0,.4); --r: 6px; --r-sm: 4px;
+    --gap: 16px; --pad: 18px; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f3f2ee; --card: #ffffff; --card2: #f0efea; --line: #dddbd3; --line2: #cbc8be; --text: #1a1916; --muted: #69665d;
+      --accent: #9a6c00; --accent-soft: rgba(154,108,0,.10); --on-accent: #ffffff; --ok: #2f7d32; --warn: #9a6c00; --danger: #c0392b;
+      --sent: #2f5f8a; --hot: #9a6c00; --shadow: 0 2px 10px rgba(0,0,0,.08);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scrollbar-gutter: stable; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+  @media (max-width: 640px) { .wrap { padding-left: 16px; padding-right: 16px; } }
+
+  /* Cabecera */
+  header { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .top { display: flex; align-items: center; gap: 12px; padding: 14px 0 12px; flex-wrap: wrap; min-height: 64px; }
+  .logo { display: flex; align-items: center; gap: 10px; font: 600 16px var(--mono); letter-spacing: 0; }
+  .logo i { width: 10px; height: 10px; background: var(--accent); font-size: 0; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: var(--r-sm);
+          background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.wait { background: var(--accent); }
+  .facts { color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grow { flex: 1; min-width: 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px;
+         border: 1px solid var(--line); background: var(--card); border-radius: var(--r-sm); font-weight: 600;
+         font-size: 14px; transition: border-color .12s, background .12s; white-space: nowrap; text-decoration: none; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.ghost { background: none; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover:not(:disabled) { border-color: var(--danger); }
+  .btn.sm { height: 30px; padding: 0 11px; font-size: 13px; border-radius: var(--r-sm); }
+  .btn.power { min-width: 112px; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.power.on { background: none; border-color: var(--danger); color: var(--danger); }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 -12px; }  /* el texto de la 1.ª pestaña alinea con el logo */
+  nav button { border: none; background: none; height: 40px; padding: 0 12px; color: var(--muted); font-weight: 600;
+               border-bottom: 2px solid transparent; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  nav button:hover { color: var(--text); }
+  nav button.on { color: var(--text); border-bottom-color: var(--accent); }
+  nav .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-sm); background: var(--card2); color: var(--muted);
+               font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+  nav .count:empty { display: none; }
+  nav .count.warn { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+  /* Móvil: la cabecera no se queda fija (ocuparía media pantalla) y las pestañas van en una fila que se desliza */
+  @media (max-width: 640px) {
+    header { position: static; }
+    .top { gap: 8px; padding: 10px 0; }
+    .top .facts { display: none; }
+    .top .btn { height: 32px; padding: 0 10px; font-size: 13px; }
+    .btn.power { min-width: 0; margin-left: auto; }
+    nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 4px; }
+    nav::-webkit-scrollbar { display: none; }
+    .kpi { min-height: 0; padding: 12px 14px; }
+    .kpi b { font-size: 21px; }
+    .toolbar select, .toolbar input.txt { flex: 1 1 100%; min-width: 0; }
+  }
+
+  main.wrap { padding-top: 24px; padding-bottom: 64px; }  /* .wrap solo pone los lados: antes se comía el margen de arriba */
+  section.tab { display: none; }
+  section.tab.on, .stack { display: grid; gap: var(--gap); align-content: start; }
+  .stack > *, section.tab > * { min-width: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; font-weight: 700; }
+  h2 small, .hint { color: var(--muted); font-weight: 400; font-size: 13.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: var(--pad); }
+  .card > h2:last-child { margin-bottom: 0; }
+  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; min-height: 30px; }
+  .head h2 { margin: 0; }
+  .head p { margin: 2px 0 0; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .empty { color: var(--muted); padding: 28px; text-align: center; border: 1px dashed var(--line2); border-radius: var(--r); }
+  .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); }
+
+  /* Resumen: siempre filas completas (4 en una fila, o 2 y 2), nunca una tarjeta suelta */
+  .kpis { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 340px) { .kpis { grid-template-columns: 1fr; } }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 18px;
+         display: flex; flex-direction: column; gap: 2px; min-height: 96px; }
+  .kpi span { color: var(--muted); font-size: 13px; font-weight: 600; order: -1; }
+  .kpi b { display: block; font: 600 24px/1.25 var(--mono); letter-spacing: 0; line-height: 1.25; font-variant-numeric: tabular-nums;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kpi em { font-style: normal; display: block; font-size: 12.5px; color: var(--muted); margin-top: auto; }
+  .kpi em.warn { color: var(--warn); }
+  .kpi.ok b { color: var(--ok); } .kpi.bad b { color: var(--danger); }
+
+  /* Añadir canal */
+  .add { display: flex; gap: 8px; }
+  .add input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); }
+  .add input::placeholder { color: var(--muted); }
+  .add .btn { height: 42px; }
+
+  /* Tarjetas de canal: tantas columnas como haga falta para que las filas queden completas */
+  .channels { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: var(--gap); }
+  @media (max-width: 1000px) { .channels:not(.one) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 680px) { .channels { grid-template-columns: 1fr; } }
+  .ch { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; display: flex; flex-direction: column; }
+  .shot { position: relative; aspect-ratio: 16 / 9; background: #06070b; overflow: hidden; cursor: pointer; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter .3s, opacity .3s; }
+  .shot.stale img { filter: grayscale(.9) brightness(.55); }
+  .shot .none { position: absolute; inset: 0; display: grid; place-items: center; color: #7d8598; font-size: 13.5px; text-align: center; padding: 20px; white-space: pre-line; }
+  .shot .zone { position: absolute; border: 2px solid var(--accent); border-radius: 4px; box-shadow: 0 0 0 2000px rgba(4,6,12,.45); pointer-events: none; }
+  .shot .zone::after { content: "zona"; position: absolute; left: -2px; top: -20px; font-size: 11px; font-weight: 700; color: #fff;
+                       background: var(--accent); padding: 0 6px; border-radius: 4px 4px 4px 0; }
+  .badge { position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px;
+           border-radius: var(--r-sm); font-size: 12px; font-weight: 700; background: rgba(8,10,16,.78); color: #fff;  }
+  .badge.live { background: var(--ok); }
+  .badge.late, .badge.conn { background: var(--warn); color: #201400; }
+  .badge.wait { background: var(--accent); }
+  .prio { position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: var(--r-sm); font-size: 12px; font-weight: 700;
+          background: rgba(8,10,16,.78); color: #fff; }
+  .shot .edit { position: absolute; right: 10px; bottom: 10px; opacity: 0; transition: opacity .15s; }
+  .shot:hover .edit { opacity: 1; }
+  /* En pausa: sigue en la lista con sus ajustes, pero no se mira nada */
+  .ch.paused .shot img { filter: grayscale(1) brightness(.35); }
+  .ch.paused .zone, .ch.paused .shot .edit { display: none; }
+  .ch.paused .chname { color: var(--muted); }
+  .badge.paused { background: #5b6478; }
+  .pausebox { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px;
+              text-align: center; color: #fff; background: rgba(8,10,16,.45); cursor: default; }
+  .pausebox b { font-size: 18px; } .pausebox span { font-size: 13px; color: #c3c9d6; }
+  .pausebox .btn { margin-top: 6px; }
+  .chbody { padding: 14px 16px 16px; display: grid; grid-template-rows: auto auto minmax(20px, auto) 1fr; gap: 8px; flex: 1; }
+  .chhead { display: flex; align-items: center; gap: 4px; min-height: 28px; }
+  .chname { font-weight: 700; font-size: 16px; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chname:hover { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stats { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; align-content: start; }
+  .stats b { color: var(--text); font-weight: 600; }
+  .stats .late { color: var(--warn); font-weight: 600; }
+  .stats .hot { color: var(--hot); font-weight: 600; }
+  /* Controles: los dos interruptores a la izquierda y calidad/zona a la derecha, en una sola línea */
+  .ctl { display: flex; gap: 6px; align-items: center; align-self: end; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .ctl .sep { flex: 1; }
+  .tog { height: 30px; border: 1px solid var(--line); background: none; padding: 0 12px; border-radius: var(--r-sm); font-size: 13px; color: var(--muted); font-weight: 600; }
+  .tog.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+  select, .num { height: 30px; border: 1px solid var(--line); background: var(--card); padding: 0 8px; border-radius: var(--r-sm); font-size: 13px; }
+  .icon { width: 30px; height: 30px; display: inline-grid; place-items: center; border: none; background: none; color: var(--muted); border-radius: var(--r-sm); font-size: 14px; line-height: 1; }
+  .icon:hover:not(:disabled) { background: var(--card2); color: var(--text); }
+  .icon.x:hover { color: var(--danger); }
+
+  /* Estados de un código */
+  .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600;
+         background: var(--card2); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tag.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .tag.bad { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+  .tag.wait { background: var(--accent-soft); color: var(--accent); }
+  .tag.sent { background: color-mix(in srgb, var(--sent) 16%, transparent); color: var(--sent); }
+  .tag.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .tag.yt { background: color-mix(in srgb, #ff0033 16%, transparent); color: #ff4d6a; flex: none; }
+  .tag.wait::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* Códigos: todas las filas con las mismas columnas, para que todo quede alineado */
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .toolbar input.txt { height: 30px; min-width: 200px; }
+  .codes { display: grid; gap: 10px; }
+  .code { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 16px; align-items: center; background: var(--card);
+          border: 1px solid var(--line); border-radius: var(--r); padding: 12px; cursor: pointer; transition: border-color .12s; }
+  .code:hover { border-color: var(--line2); }
+  .thumb { width: 160px; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: #06070b; position: relative; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb.chat { display: grid; place-items: center; background: var(--card2); color: var(--muted); font-size: 12.5px; text-align: center; padding: 8px; }
+  .thumb .n { position: absolute; right: 6px; bottom: 6px; background: rgba(8,10,16,.8); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: var(--r-sm); }
+  .codemain { display: grid; gap: 6px; min-width: 0; }
+  .codetxt { font: 700 19px/1.2 var(--mono); letter-spacing: .03em; }
+  .code.untrusted .codetxt { opacity: .5; }
+  .code .acts { display: flex; gap: 6px; }
+  @media (max-width: 720px) { .code { grid-template-columns: 112px minmax(0, 1fr); } .thumb { width: 112px; } .code .acts { grid-column: 1 / -1; } }
+
+  /* Ficha de un código */
+  #cdlg { width: min(1180px, 96vw); }
+  .cd-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+  .cd-head .codetxt { font-size: 26px; }
+  .cd-body { padding: 18px 22px 22px; display: grid; gap: var(--gap); max-height: calc(92vh - 76px); overflow: auto; }
+  .cd-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--gap); }
+  @media (max-width: 860px) { .cd-grid { grid-template-columns: 1fr; } }
+  .panel2 { background: var(--card2); border-radius: var(--r); padding: 16px; min-width: 0; }
+  .panel2 h3 { margin: 0 0 12px; font-size: 14px; font-weight: 700; }
+  .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px; font-size: 13.5px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .pic { position: relative; border-radius: var(--r); overflow: hidden; background: #06070b; cursor: zoom-in; }
+  .pic img { width: 100%; display: block; }
+  .pic .inset { position: absolute; right: 10px; bottom: 10px; width: 38%; border: 2px solid #fff; border-radius: var(--r-sm); box-shadow: var(--shadow); }
+  .said { font: 13px/1.55 var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; white-space: pre-wrap; margin-top: 10px; }
+
+  /* Etiquetas en fila */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; min-height: 22px; }
+
+  /* Estadísticas */
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12.5px; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  td.n, th.n { text-align: right; }
+  .bar { height: 8px; border-radius: 2px; background: var(--card2); overflow: hidden; min-width: 90px; }
+  .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding-top: 8px; }
+  .chart div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; min-width: 0; }
+  .chart i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); min-height: 2px; opacity: .9; }
+  .chart i.zero { background: var(--line); }
+  .chart span { font-size: 10.5px; color: var(--muted); }
+
+  /* Datos y ajustes */
+  .tiles { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .field { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); min-height: 64px; }
+  .field:first-of-type { border-top: none; }
+  .field > div:first-child { flex: 1; min-width: 0; }
+  .field b { display: block; font-weight: 600; }
+  .field small { color: var(--muted); font-size: 13px; }
+  .prof { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+  .profs > .prof:first-child { border-top: none; }
+  .prof b { display: block; font-weight: 600; }
+  .prof small { color: var(--muted); font-size: 13px; }
+  .hint.warn { color: var(--warn); }
+  .switch { position: relative; width: 44px; height: 25px; border-radius: 2px; border: none; background: var(--line); flex: none; transition: background .15s; padding: 0; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 22px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 4px; }
+  .roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 4px; }
+  /* Quién ha puesto códigos sin ser de fiar: una fila por usuario, con las mismas columnas */
+  .authors { border-top: 1px solid var(--line); margin-top: 8px; }
+  .atable { display: grid; }
+  .arow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.6fr) minmax(0, 1fr) 120px 150px; gap: 12px;
+          align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .arow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arow > :last-child { justify-self: end; }
+  .arow.ahead { color: var(--muted); font-size: 12.5px; font-weight: 600; border-top: none; padding-top: 0; }
+  @media (max-width: 760px) { .arow { grid-template-columns: minmax(0, 1fr) auto; } .arow > :nth-child(2), .arow > :nth-child(3) { grid-column: 1 / -1; } .ahead { display: none; } }
+  @media (max-width: 1100px) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .roles { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .opts { grid-template-columns: 1fr; } }
+  .opt { text-align: left; border: 1.5px solid var(--line); background: var(--card2); border-radius: var(--r); padding: 12px 14px; }
+  .opt.on { border-color: var(--accent); background: var(--accent-soft); }
+  .opt b { display: block; margin-bottom: 2px; }
+  .opt small { color: var(--muted); font-size: 13px; }
+  .step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  .step button { border: none; background: var(--card2); width: 34px; height: 34px; font-size: 18px; }
+  .step span { min-width: 92px; text-align: center; font-weight: 600; font-size: 14px; }
+
+  /* Registro */
+  pre { margin: 0; max-height: 62vh; overflow: auto; font: 12.5px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  pre .w { color: var(--warn); } pre .e { color: var(--danger); }
+
+  /* Ventanas */
+  dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); padding: 0;
+           box-shadow: var(--shadow); max-width: min(1180px, 96vw); width: max-content; }
+  dialog::backdrop { background: rgba(4,6,12,.62); backdrop-filter: blur(3px); }
+  .dlg { padding: 20px 22px; }
+  .dlg h3 { margin: 0 0 6px; font-size: 18px; }
+  .dlg p { margin: 0 0 14px; color: var(--muted); max-width: 70ch; }
+  .dlg .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+  #zdlg { width: min(1100px, 94vw); }
+  .stage { position: relative; aspect-ratio: 16 / 9; background: #06070b; border-radius: var(--r); overflow: hidden;
+           user-select: none; touch-action: none; cursor: crosshair;
+           width: min(100%, calc((100vh - 440px) * 16 / 9)); min-width: min(100%, 480px); margin: 0 auto; }
+  .stage img { width: 100%; height: 100%; display: block; pointer-events: none; }
+  .stage .none { position: absolute; inset: 0; display: grid; place-items: center; color: #8d95a8; text-align: center; padding: 30px; }
+  .stage .box { position: absolute; border: 2px solid #ffd43b; border-radius: 3px; pointer-events: none; }
+  .stage .box.cur { background: rgba(255,212,59,.22); }
+  #zsel { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 4000px rgba(4,6,12,.55); cursor: move; }
+  #zsel .hd { position: absolute; width: 14px; height: 14px; background: #fff; border: 2px solid var(--accent); border-radius: 50%; }
+  .hd[data-h=nw] { left: -8px; top: -8px; cursor: nwse-resize; } .hd[data-h=ne] { right: -8px; top: -8px; cursor: nesw-resize; }
+  .hd[data-h=sw] { left: -8px; bottom: -8px; cursor: nesw-resize; } .hd[data-h=se] { right: -8px; bottom: -8px; cursor: nwse-resize; }
+  .hd[data-h=n] { left: calc(50% - 7px); top: -8px; cursor: ns-resize; } .hd[data-h=s] { left: calc(50% - 7px); bottom: -8px; cursor: ns-resize; }
+  .hd[data-h=w] { top: calc(50% - 7px); left: -8px; cursor: ew-resize; } .hd[data-h=e] { top: calc(50% - 7px); right: -8px; cursor: ew-resize; }
+  .film { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 2px; }
+  .film button { border: 2px solid transparent; background: var(--card2); border-radius: var(--r); padding: 0; overflow: hidden; flex: none; width: 150px; text-align: left; }
+  .film button.on { border-color: var(--accent); }
+  .film img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .film span { display: block; padding: 4px 8px 5px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .film small { color: var(--muted); }
+  .zinfo { margin-top: 10px; font-size: 14px; }
+  .zinfo .bad { color: var(--warn); font-weight: 600; }
+  #big { max-width: 94vw; } #big img { display: block; max-width: 92vw; max-height: 86vh; border-radius: var(--r); }
+
+  /* Diagnóstico */
+  .healthbtn { border: 1px solid var(--warn); color: var(--warn); background: none; }
+  .healthbtn.bad { border-color: var(--danger); color: var(--danger); }
+  .lvl { display: inline-block; padding: 1px 8px; border-radius: var(--r-sm); font-size: 11.5px; font-weight: 700; background: var(--card2);
+         color: var(--muted); text-transform: uppercase; letter-spacing: .03em; flex: none; }
+  .lvl.aviso { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+  .lvl.error { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+  .lvl.grave { background: var(--danger); color: #fff; }
+  .lvl.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .probs { display: grid; gap: 8px; margin-bottom: 12px; }
+  .prob { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: var(--r); background: var(--card2); flex-wrap: wrap; }
+  .tl { display: grid; grid-template-columns: minmax(90px, 150px) 1fr; gap: 6px 12px; align-items: center; font-size: 13px; }
+  .tl .lane { position: relative; height: 18px; border-radius: 5px; background: var(--card2); overflow: hidden; cursor: crosshair; }
+  .tl .lane i { position: absolute; top: 0; bottom: 0; min-width: 1px; }
+  .tl .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .tl-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; grid-column: 2; }
+  .s-video { background: var(--ok); } .s-tarde { background: #d9b51f; } .s-anuncios { background: #8f7ce8; }
+  .s-espera { background: var(--accent); } .s-sin_video { background: var(--danger); } .s-conectando { background: #e08a3c; }
+  .s-offline { background: transparent; } .s-solo_chat { background: #4fa59b; opacity: .55; } .s-encendido { background: var(--ok); opacity: .5; }
+  .s-apagado { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted) 45%, transparent) 0 3px, transparent 3px 7px); }
+  .s-pausado { background: repeating-linear-gradient(-45deg, #5b6478 0 3px, transparent 3px 7px); }
+  .legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 4px 0 12px; }
+  .legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--line); }
+  .ev { border-top: 1px solid var(--line); padding: 8px 0; }
+  .ev:first-child { border-top: none; }
+  .ev .head { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  .ev .time { font: 12.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); white-space: nowrap; }
+  .ev .msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ev pre { background: var(--card2); padding: 10px; border-radius: var(--r-sm); margin-top: 8px; max-height: 360px; color: var(--text); }
+  .ev img { max-width: min(100%, 640px); border-radius: var(--r-sm); margin-top: 8px; display: block; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .shots figure { margin: 0; background: var(--card2); border-radius: var(--r); overflow: hidden; }
+  .shots img { width: 100%; display: block; background: #06070b; cursor: zoom-in; }
+  .shots figcaption { padding: 7px 10px; font-size: 12.5px; }
+  .sparks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .spark { width: 100%; height: 64px; display: block; }
+  .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+  .checks .row { padding: 7px 0; border-top: 1px solid var(--line); flex-wrap: nowrap; align-items: flex-start; }
+  .checks .row:first-child { border-top: none; }
+  .gap { margin-bottom: var(--gap); }
+  .stack > .gap, section.tab > .gap { margin-bottom: 0; }  /* en una pila ya los separa la rejilla */
+  input.txt { height: 30px; border: 1px solid var(--line); background: var(--card); padding: 0 10px; border-radius: var(--r-sm); font-size: 13.5px; }
+  input.txt::placeholder { color: var(--muted); }
+  label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13.5px; cursor: pointer; }
+
+  #toasts { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 100; pointer-events: none; }
+  .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: var(--r); font-weight: 600; font-size: 14px;
+           box-shadow: var(--shadow); max-width: 90vw; animation: pop .18s ease-out; }
+  .toast.bad { background: var(--danger); color: #fff; }
+  @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div class="logo"><i></i>code-hunter</div>
+      <span class="pill"><span id="sdot" class="dot"></span><span id="stext">Cargando…</span></span>
+      <span id="facts" class="facts grow"></span>
+      <button id="health" class="btn healthbtn" hidden title="Problemas que hay ahora mismo. Pulsa para verlos."></button>
+      <button id="restart" class="btn ghost" title="Parar y volver a arrancar todo. Solo hace falta si cambias config.toml a mano.">Reiniciar</button>
+      <button id="power" class="btn power">Encender</button>
+    </div>
+    <nav id="nav"></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="tab" id="tab-canales">
+    <div class="kpis" id="kpis"></div>
+    <form class="add" id="addform">
+      <input id="addinput" placeholder="Añadir canal: nombre o enlace de Twitch, o @canal o enlace de canal de YouTube" autocomplete="off" spellcheck="false">
+      <button class="btn primary" type="submit">Añadir canal</button>
+      <button class="btn" type="button" id="pauseall" hidden></button>
+    </form>
+    <div class="channels" id="channels"></div>
+    <p class="hint" style="margin:0">El orden es la prioridad: con un máximo de vídeos a la vez (pestaña Ajustes), se miran primero los de arriba que estén en directo. Pulsa la imagen de un canal para elegir qué zona de la pantalla se analiza.</p>
+  </section>
+
+  <section class="tab" id="tab-codigos">
+    <div class="kpis" id="ckpis"></div>
+    <div class="card toolbar">
+      <select id="cfilter" title="Ver solo los códigos de un canal"></select>
+      <select id="cstate" title="Ver solo los códigos en un estado">
+        <option value="">Todos los estados</option><option value="sent">Avisados</option><option value="muted">Guardados sin aviso</option>
+      </select>
+      <input id="csearch" class="txt" placeholder="Buscar código o canal…" autocomplete="off" spellcheck="false">
+      <label class="check"><input type="checkbox" id="conly"> solo los fiables</label>
+      <span class="grow"></span><span class="hint" id="ctotal"></span>
+    </div>
+    <div class="codes" id="codes"></div>
+  </section>
+
+  <section class="tab" id="tab-estadisticas"><div id="stats" class="stack"><div class="empty">Cargando…</div></div></section>
+  <section class="tab" id="tab-diagnostico"><div id="diagnow"></div><div id="diag" class="stack"><div class="empty">Cargando…</div></div></section>
+  <section class="tab" id="tab-datos"><div id="data" class="stack"><div class="empty">Cargando…</div></div></section>
+  <section class="tab" id="tab-ajustes"><div id="settings" class="stack"></div></section>
+  <section class="tab" id="tab-registro"><div class="card"><div class="head"><h2>Registro <small>logs/hunter.log · lo último que ha pasado</small></h2></div><pre id="log"></pre></div></section>
+</main>
+
+<dialog id="cdlg"><div id="cbody"></div></dialog>
+
+<dialog id="zdlg"><div class="dlg" id="zbody"></div></dialog>
+<dialog id="ask"><div class="dlg"><h3 id="askt"></h3><p id="askp"></p>
+  <div class="actions"><button class="btn ghost" id="askno">Cancelar</button><button class="btn primary" id="askyes">Aceptar</button></div></div></dialog>
+<dialog id="big"><img id="bigimg" alt=""></dialog>
+<dialog id="mdlg"><div class="dlg"><h3>Marcar este momento</h3>
+  <p>Si acaba de salir un código y no lo ha pillado (o ves algo raro), márcalo: se apunta la hora exacta, cómo estaba cada canal y la última foto de cada directo. Mañana lo encuentras en Diagnóstico.</p>
+  <div class="row"><select id="mch"></select><input id="mnote" class="txt grow" placeholder="Nota (opcional): «el streamer enseñó un código en una tarjeta»" maxlength="500"></div>
+  <div class="actions"><button class="btn ghost" id="mno">Cancelar</button><button class="btn primary" id="myes">Marcar</button></div></div></dialog>
+<div id="toasts"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const BOOT = "__BOOT__";  // si el panel se ha reiniciado, esta pestaña se recarga sola
+const $ = (id) => document.getElementById(id);
+let S = null;             // último estado recibido
+let tab = "canales";
+
+// ------------------------------------------------------------------ utilidades
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid);
+  return e;
+}
+// Como replaceChildren, pero sin los huecos vacíos (null): replaceChildren los pinta como el texto «null»
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
+function toast(msg, bad) {
+  const t = h("div", { class: "toast" + (bad ? " bad" : ""), text: msg });
+  $("toasts").append(t);
+  setTimeout(() => t.remove(), bad ? 6000 : 3500);
+}
+async function call(path, body) {
+  const opt = body === undefined ? { cache: "no-store" }
+    : { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "No se ha podido hacer");
+  return d;
+}
+async function act(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(typeof okMsg === "function" ? okMsg(r) : okMsg); refresh(); return r; }
+  catch (e) { toast(e.message, true); }
+}
+function ask(title, text, yes = "Aceptar", danger = false) {
+  return new Promise((done) => {
+    $("askt").textContent = title; $("askp").textContent = text;
+    $("askyes").textContent = yes; $("askyes").className = "btn " + (danger ? "danger" : "primary");
+    const end = (v) => { $("ask").close(); done(v); };
+    $("askyes").onclick = () => end(true); $("askno").onclick = () => end(false); $("ask").oncancel = () => done(false);
+    $("ask").showModal();
+  });
+}
+const dur = (sec) => { sec = Math.max(0, Math.floor(sec)); const hh = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  return hh >= 24 ? `${Math.floor(hh / 24)} d ${hh % 24} h` : hh ? `${hh} h ${m} min` : m ? `${m} min` : `${sec} s`; };
+const ago = (iso) => { const t = Date.parse(iso); return isNaN(t) ? "" : "hace " + dur((Date.now() - t) / 1000); };
+const clock = (iso) => (iso || "").replace("T", " ").slice(0, 19);
+const mb = (b) => b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.round(b / 1e3) + " KB";
+const num = (n, d = 1) => Number(n ?? 0).toFixed(d).replace(".", ",");
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const zonePct = (z) => z ? Math.round((z[2] - z[0]) * (z[3] - z[1]) * 100) : 100;
+
+// ------------------------------------------------------------------ pestañas
+const TABS = [["canales", "Canales"], ["codigos", "Códigos"], ["estadisticas", "Estadísticas"], ["diagnostico", "Diagnóstico"], ["datos", "Datos"], ["ajustes", "Ajustes"], ["registro", "Registro"]];
+function show(name) {
+  tab = name;
+  try { localStorage.setItem("tab", name); } catch {}
+  for (const b of $("nav").children) b.classList.toggle("on", b.dataset.tab === name);
+  for (const [t] of TABS) $("tab-" + t).classList.toggle("on", t === name);
+  if (name === "estadisticas") loadStats();
+  if (name === "datos") loadData();
+  if (name === "diagnostico") loadDiag();
+  if (S) render(S);
+}
+// Una fila de resumen: siempre filas completas (el CSS lee cuántas hay en --n)
+function kpiRow(el, items) {
+  const list = items.filter(Boolean);
+  el.style.setProperty("--n", list.length);
+  el.replaceChildren(...list);
+  return el;
+}
+const kpi = (big, label, sub, cls) => h("div", { class: "kpi" + (cls && cls !== true ? " " + cls : "") },
+  h("b", { text: big, title: String(big) }), h("span", { text: label }), sub ? h("em", { class: cls === true || cls === "warn" ? "warn" : "", text: sub }) : null);
+const STATE_TEXT = { sent: "avisado", muted: "guardado" };
+for (const [t, label] of TABS) $("nav").append(h("button", { "data-tab": t, onclick: () => show(t) }, label, h("span", { class: "count", id: "n-" + t })));
+
+// ------------------------------------------------------------------ cabecera
+function renderHeader(d) {
+  const c = d.control, p = d.programa, busy = c.ocupado;
+  $("sdot").className = "dot " + (busy ? "warn" : c.encendido ? "ok" : "");
+  $("stext").textContent = busy ? busy[0].toUpperCase() + busy.slice(1) + "…" : c.encendido ? "En marcha" : "Apagado";
+  const facts = [];
+  if (c.encendido && c.desde_ts) facts.push("lleva " + dur(Date.now() / 1000 - c.desde_ts));
+  if (p && p.chat && p.chat.activado) facts.push(p.chat.conectado ? `chat: ${p.chat.mensajes_por_minuto} mensajes/min` : "chat desconectado");
+  if (c.reinicios_automaticos) facts.push(plural(c.reinicios_automaticos, "reinicio automático", "reinicios automáticos"));
+  $("facts").textContent = $("facts").title = facts.join(" · ");
+  const pw = $("power");
+  pw.textContent = c.deseado ? "Apagar" : "Encender";
+  pw.classList.toggle("on", c.deseado);
+  pw.disabled = !!busy;
+  $("restart").disabled = !!busy || !c.encendido;
+  $("n-canales").textContent = d.canales.length;
+  $("n-codigos").textContent = d.codigos.total || "";
+  const probs = (c.encendido && p && p.problemas) || [], hb = $("health");
+  hb.hidden = !probs.length;
+  if (probs.length) {
+    hb.textContent = "⚠ " + plural(probs.length, "problema", "problemas");
+    hb.classList.toggle("bad", probs.some((x) => x.nivel === "error" || x.nivel === "grave"));
+    hb.title = probs.map((x) => x.mensaje).join("\n");
+  }
+  $("n-diagnostico").textContent = probs.length || "";
+  $("n-diagnostico").classList.toggle("warn", probs.length > 0);
+}
+$("health").onclick = () => show("diagnostico");
+$("power").onclick = () => {
+  if (!S) return;
+  const off = S.control.deseado;
+  act(() => call(off ? "/api/apagar" : "/api/encender", {}), off ? "Apagando…" : "Encendiendo…");
+};
+$("restart").onclick = () => act(() => call("/api/reiniciar", {}), "Reiniciando…");
+// ------------------------------------------------------------------ canales
+const cards = new Map();
+function liveInfo(d, name) { return (d.programa && d.programa.canales && d.programa.canales[name]) || {}; }
+function chStatus(d, c) {
+  const info = liveInfo(d, c.nombre), video = c.video && d.general.video;
+  if (c.pausado) return { cls: "paused", text: "En pausa" };
+  if (!d.control.encendido) return { cls: "", text: "Apagado", receiving: false };
+  if (!video) return info.en_directo_segun_twitch ? { cls: "live", text: "En directo · solo chat" } : { cls: "", text: "Offline · solo chat" };
+  if (info.en_anuncios) return { cls: "conn", text: info.anuncios_s ? `En anuncios (${info.anuncios_s} s)` : "En anuncios", ads: true, receiving: info.estado === "en directo" };
+  if (info.estado === "en directo") {
+    const late = info.retraso_s >= 1.5 ? info.retraso_s : 0;
+    return late ? { cls: "late", text: `Va ${num(late)} s tarde`, receiving: true, late } : { cls: "live", text: "En directo", receiving: true };
+  }
+  if (info.estado === "en espera") return { cls: "wait", text: "En espera", waiting: true };
+  if (info.estado === "offline") return { cls: "", text: "Offline" };
+  return { cls: "conn", text: "Conectando…" };
+}
+function makeCard(name) {
+  const r = {};
+  const adjust = (change, msg) => act(() => call("/api/canal", { accion: "ajustar", canal: name, ...change }), msg);
+  const move = (hacia) => act(() => call("/api/canal", { accion: "mover", canal: name, hacia }));
+  r.img = h("img", { alt: "", hidden: true });
+  r.none = h("div", { class: "none" });
+  r.zone = h("div", { class: "zone", hidden: true });
+  r.badge = h("span", { class: "badge" });
+  r.prio = h("span", { class: "prio" });
+  const togglePause = (e) => {
+    if (e) e.stopPropagation();
+    const resume = r.c.pausado;
+    act(() => call("/api/canal", { accion: resume ? "reanudar" : "pausar", canal: name }),
+      resume ? `${name}: se vuelve a mirar` : `${name} en pausa: deja de mirarse`);
+  };
+  r.pausebox = h("div", { class: "pausebox", hidden: true, onclick: (e) => e.stopPropagation() },
+    h("b", { text: "⏸ En pausa" }), h("span", { text: "No se mira ni su chat ni su vídeo" }),
+    h("button", { class: "btn sm primary", text: "▶ Reanudar", onclick: togglePause }));
+  r.shot = h("div", { class: "shot", title: "Elegir la zona de la pantalla que se analiza", onclick: () => openZone(name) },
+    r.img, r.none, r.zone, r.badge, r.prio, h("span", { class: "btn sm edit", text: "Elegir zona" }), r.pausebox);
+  r.pause = h("button", { class: "icon", onclick: togglePause });
+  r.sub = h("div", { class: "sub" });
+  r.stats = h("div", { class: "stats" });
+  r.chat = h("button", { class: "tog", text: "Chat", onclick: () => adjust({ chat: !r.c.chat }, `${name}: chat ${r.c.chat ? "desactivado" : "activado"}`) });
+  r.video = h("button", { class: "tog", text: "Vídeo", onclick: () => adjust({ video: !r.c.video }, `${name}: vídeo ${r.c.video ? "desactivado" : "activado"}`) });
+  r.quality = h("select", { title: "Calidad a la que se baja el vídeo. Menos calidad gasta menos red, pero la letra pequeña se lee peor.",
+    onchange: () => { const v = r.quality.value; r.quality.blur(); if (v !== "propia") adjust({ calidad: v }, `${name}: calidad ${v || "general"}`); } });
+  r.zbtn = h("button", { class: "tog", onclick: () => openZone(name) });
+  r.up = h("button", { class: "icon", text: "▲", title: "Más prioridad", onclick: () => move("arriba") });
+  r.down = h("button", { class: "icon", text: "▼", title: "Menos prioridad", onclick: () => move("abajo") });
+  r.el = h("div", { class: "ch" }, r.shot, h("div", { class: "chbody" },
+    h("div", { class: "chhead" },
+      h("a", { class: "chname grow", text: name, href: chanUrl(name), target: "_blank", rel: "noopener", title: `Abrir el canal en ${isYT(name) ? "YouTube" : "Twitch"}` }),
+      isYT(name) ? h("span", { class: "tag yt", text: "YouTube", title: "Canal de YouTube: se mira su vídeo (su chat todavía no se lee)" }) : null,
+      r.pause, r.up, r.down,
+      h("button", { class: "icon x", text: "✕", title: "Quitar " + name, onclick: async () => {
+        if (await ask(`¿Quitar ${name}?`, "Se deja de vigilar. Sus códigos y sus muestras guardadas no se borran.", "Quitar", true))
+          act(() => call("/api/canal", { accion: "quitar", canal: name }), `Quitado ${name}`); } })),
+    r.sub, r.stats, h("div", { class: "ctl" }, r.chat, r.video, h("span", { class: "sep" }), r.quality, r.zbtn)));
+  return r;
+}
+function updateCard(r, d, c, pos) {
+  r.c = c;
+  r.el.classList.toggle("paused", !!c.pausado);
+  r.pausebox.hidden = !c.pausado;
+  r.pause.textContent = c.pausado ? "▶" : "⏸";
+  r.pause.title = c.pausado ? "Reanudar: volver a mirarlo"
+    : "Pausar: dejar de mirarlo sin quitarlo (conserva su prioridad, su zona y su calidad)";
+  const info = liveInfo(d, c.nombre), st = chStatus(d, c), gen = d.general, video = c.video && gen.video;
+  // imagen
+  const src = c.vista_ts ? `/img/vista/${c.nombre}.jpg?t=${c.vista_ts}` : "";
+  if (r.src !== src) { r.src = src; if (src) r.img.src = src; }
+  r.img.hidden = !src; r.none.hidden = !!src;
+  r.none.textContent = !video ? "Solo se mira el chat de este canal" : "Aún no hay imagen de este directo.\nAparecerá a los pocos segundos de estar en directo.";
+  r.shot.classList.toggle("stale", !st.receiving && !!src);
+  const z = c.zona;
+  r.zone.hidden = !(z && src);
+  if (z) r.zone.style.cssText = `left:${z[0] * 100}%;top:${z[1] * 100}%;width:${(z[2] - z[0]) * 100}%;height:${(z[3] - z[1]) * 100}%`;
+  r.badge.className = "badge " + st.cls;
+  r.badge.textContent = st.text;
+  r.badge.title = st.waiting ? "Los huecos de vídeo son para canales con más prioridad que están en directo. Entrará en cuanto quede uno libre."
+    : st.ads ? "Está poniendo anuncios en este canal: mientras duran no llega el vídeo del directo. El chat se sigue mirando."
+    : st.late ? "El vídeo llega más despacio que el tiempo real. Si pasa del límite, el canal se reconecta solo para volver al directo." : "";
+  r.prio.textContent = "#" + (pos + 1);
+  r.prio.title = "Prioridad " + (pos + 1);
+  // textos
+  const meta = [info.categoria, info.titulo].filter(Boolean).join(" · ");
+  r.sub.textContent = meta || (st.receiving ? "en directo" : c.vista_ts && !st.receiving && video ? "última imagen " + ago(new Date(c.vista_ts * 1000).toISOString()) : "—");
+  r.sub.title = meta;
+  const bits = [];
+  if (st.receiving) {
+    bits.push(h("span", { title: `Fotos analizadas por segundo (se piden ${info.fotos_s_pedidas ?? "?"}). Si la imagen no cambia, no se repite el análisis.` },
+      h("b", { text: num(info.fotos_s) }), ` de ${num(info.fotos_s_pedidas, 0)} fotos/s`));
+    bits.push(st.ads ? h("span", { class: "late", text: "sin vídeo por anuncios" })
+      : st.late ? h("span", { class: "late", text: `${num(st.late)} s tarde` }) : h("span", { text: "vídeo al día" }));
+  }
+  if (info.reconexiones_por_retraso) bits.push(h("span", { text: `↻ ${info.reconexiones_por_retraso} por retraso`,
+    title: "Veces que este canal se ha reconectado solo porque el vídeo se había quedado atrás. Si son muchas, la red o el PC no dan para tantos canales a esta calidad." }));
+  if (c.codigos) bits.push(h("span", {}, h("b", { text: c.codigos }), c.codigos === 1 ? " código" : " códigos"));
+  if (info.puntuacion > 0) bits.push(h("span", { class: "hot", text: "suele dar códigos", title: "Este canal recibe más fotos por segundo porque ha dado códigos hace poco." }));
+  r.stats.replaceChildren(...bits);
+  // controles
+  for (const [key, btn, word] of [["chat", r.chat, "chat"], ["video", r.video, "vídeo"]]) {
+    btn.classList.toggle("on", c[key] && gen[key]);
+    btn.disabled = !gen[key];
+    btn.title = !gen[key] ? "Desactivado para todos los canales en config.toml" : c[key] ? `Se mira el ${word}. Pulsa para dejar de mirarlo.` : `No se mira el ${word}. Pulsa para mirarlo.`;
+  }
+  if (isYT(c.nombre)) {  // de YouTube solo se mira el vídeo
+    r.chat.classList.remove("on");
+    r.chat.disabled = true;
+    r.chat.title = "El chat de YouTube todavía no se lee: de este canal se mira solo el vídeo";
+    r.video.disabled = true;
+    r.video.title = "De un canal de YouTube solo se mira el vídeo: para dejar de mirarlo, ponlo en pausa (⏸)";
+  }
+  r.quality.hidden = !video; r.zbtn.hidden = !video;
+  if (document.activeElement !== r.quality) {
+    const choices = [["", `${gen.calidad} (general)`], ["1080p", "1080p"], ["720p", "720p"], ["480p", "480p"]];
+    if (c.calidad === "propia") choices.push(["propia", "propia (config.toml)"]);
+    const sig = choices.map((x) => x.join()).join("|") + c.calidad;
+    if (r.qsig !== sig) { r.qsig = sig; r.quality.replaceChildren(...choices.map(([v, t]) => h("option", { value: v, text: t, selected: v === c.calidad }))); }
+  }
+  r.zbtn.textContent = z ? `Zona ${zonePct(z)} %` : "Zona: todo";
+  r.zbtn.classList.toggle("on", !!z);
+  r.zbtn.title = (z ? `Se analiza el ${zonePct(z)} % de la pantalla. ` : "Se analiza toda la pantalla. ") +
+    (c.muestras ? `Hay ${plural(c.muestras, "muestra", "muestras")} de códigos de este canal para elegir la zona.` : "Pulsa para elegir qué parte se analiza.");
+  r.up.disabled = pos === 0; r.down.disabled = pos === d.canales.length - 1;
+}
+// Columnas para que las filas queden completas: 2 → 2, 3 → 3, 4 → 2+2, 5/6 → 3+3…
+// Los canales de YouTube se escriben con @ («@ibai»), como los enseña YouTube
+const isYT = (name) => name.startsWith("@");
+const chanUrl = (name) => isYT(name) ? `https://www.youtube.com/${name}` : `https://www.twitch.tv/${name}`;
+const balancedCols = (n) => n <= 1 ? 1 : n === 2 || n === 4 ? 2 : 3;
+function renderChannels(d) {
+  const box = $("channels"), names = d.canales.map((c) => c.nombre);
+  box.style.setProperty("--cols", balancedCols(names.length));
+  box.classList.toggle("one", names.length <= 1);
+  for (const [name, r] of cards) if (!names.includes(name)) { r.el.remove(); cards.delete(name); }
+  d.canales.forEach((c, i) => {
+    let r = cards.get(c.nombre);
+    if (!r) { r = makeCard(c.nombre); cards.set(c.nombre, r); }
+    updateCard(r, d, c, i);
+    if (box.children[i] !== r.el) box.insertBefore(r.el, box.children[i] || null);
+  });
+  let empty = $("nochannels");
+  if (!names.length && !empty) box.append(h("div", { class: "empty", id: "nochannels", text: "Añade un canal de Twitch o de YouTube para empezar." }));
+  if (names.length && empty) empty.remove();
+}
+function renderKpis(d) {
+  const p = d.programa, on = d.control.encendido, list = d.canales;
+  const day = d.codigos.ultimos.filter((k) => k.fiable && Date.now() - Date.parse(k.hora) < 864e5).length;
+  const st = list.map((c) => chStatus(d, c));
+  const liveN = st.filter((s) => s.receiving || s.cls === "live").length, waitN = st.filter((s) => s.waiting).length;
+  const late = Math.max(0, ...list.map((c) => liveInfo(d, c.nombre).retraso_s || 0));
+  const ocr = p && p.pantalla.ocr_ms.filter((x) => x != null);
+  const max = d.general.max_videos, pausedN = list.filter((c) => c.pausado).length, watched = list.length - pausedN;
+  const pa = $("pauseall");
+  pa.hidden = !list.length;
+  pa.textContent = pausedN === list.length && list.length ? "▶ Reanudar todos" : "⏸ Pausar todos";
+  pa.title = pausedN === list.length ? "Volver a mirar todos los canales" : "Dejar de mirar todos los canales sin quitarlos (para pausar uno solo, usa ⏸ en su tarjeta)";
+  kpiRow($("kpis"), [
+    kpi(day, "Códigos en 24 h", p ? `${p.codigos_esta_sesion} desde que está encendido` : `${d.codigos.total} guardados en total`),
+    kpi(on ? `${liveN} de ${watched}` : "—", "Canales en directo",
+        [waitN ? `${waitN} en espera de hueco` : on ? "los demás, offline" : "el programa está apagado", pausedN ? `${pausedN} en pausa` : null].filter(Boolean).join(" · "), !!waitN),
+    kpi(on && p ? `${p.pantalla.videos_ahora}${max ? " de " + max : ""}` : "—", "Vídeos a la vez", max ? "límite puesto en Ajustes" : "sin límite"),
+    kpi(ocr && ocr.length ? `${Math.round(ocr.reduce((a, b) => a + b, 0) / ocr.length)} ms` : "—", "En leer cada foto",
+        late >= 1.5 ? `algún vídeo va ${num(late)} s tarde` : on ? "todos los vídeos al día" : "cuando esté encendido", late >= 1.5),
+  ]);
+}
+$("pauseall").onclick = () => {
+  if (!S) return;
+  const all = S.canales.length && S.canales.every((c) => c.pausado);
+  act(() => call("/api/canal", { accion: all ? "reanudar_todos" : "pausar_todos", canal: "" }),
+    all ? "Se vuelven a mirar todos los canales" : "Todos los canales en pausa");
+};
+$("addform").onsubmit = (ev) => {
+  ev.preventDefault();
+  const v = $("addinput").value.trim();
+  if (!v) return;
+  act(async () => { const r = await call("/api/canal", { accion: "anadir", canal: v }); $("addinput").value = ""; return r; }, "Canal añadido");
+};
+
+// ------------------------------------------------------------------ códigos
+let codesSig = "";
+const isScreen = (k) => k.fuente === "pantalla" || k.fuente === "qr";
+const SOURCE = { pantalla: "pantalla", chat: "chat", qr: "QR", manual: "a mano" };
+async function copyCode(code) {
+  try { await navigator.clipboard.writeText(code); toast("Copiado " + code); } catch { toast("No se pudo copiar", true); }
+}
+function stateTag(kind, text, title) {
+  return h("span", { class: "tag " + kind, text: text || STATE_TEXT[kind] || kind, title: title || text || "" });
+}
+// Lo importante del estado en pocas palabras; el texto entero queda en el título
+function stateShort(k) {
+  if (!k.fiable) return "no fiable";
+  return k.tipo === "sent" ? "avisado" : "guardado";
+}
+function renderCodes(d) {
+  const sel = $("cfilter"), chans = [...new Set([...d.canales.map((c) => c.nombre), ...d.codigos.ultimos.map((k) => k.canal)])].filter(Boolean);
+  const csig = chans.join();
+  if (sel.dataset.sig !== csig) {
+    const cur = sel.value; sel.dataset.sig = csig;
+    sel.replaceChildren(h("option", { value: "", text: "Todos los canales" }), ...chans.map((c) => h("option", { value: c, text: c, selected: c === cur })));
+  }
+  const all = d.codigos.ultimos, q = $("csearch").value.trim().toUpperCase();
+  const rows = all.filter((k) => (!sel.value || k.canal === sel.value) && (!$("conly").checked || k.fiable)
+    && (!$("cstate").value || k.tipo === $("cstate").value) && (!q || k.codigo.includes(q) || (k.canal || "").toUpperCase().includes(q)));
+  $("ctotal").textContent = d.codigos.total ? `${rows.length} de ${d.codigos.total}` + (d.codigos.total > all.length ? ` · se ven los últimos ${all.length}` : "") : "";
+  const sig = JSON.stringify([rows.map((k) => [k.codigo, k.estado, k.visto_otra_vez]), Math.floor(Date.now() / 60000),
+    d.general.chat_cuentas, d.general.chat_roles]);
+  if (sig === codesSig) return;
+  codesSig = sig;
+  const n = (t) => all.filter((k) => k.tipo === t).length;
+  kpiRow($("ckpis"), [
+    kpi(all.filter((k) => k.fiable).length, "Códigos fiables", all.length > all.filter((k) => k.fiable).length ? `y ${all.length - all.filter((k) => k.fiable).length} de usuarios no fiables` : "de moderadores, VIP y del streamer"),
+    kpi(n("sent"), "Avisados", "copiados al portapapeles con pitido"),
+    kpi(all.filter((k) => k.visto_otra_vez).length, "Vistos más de una vez", "el mismo código en otro canal o fuente"),
+  ]);
+  const box = $("codes");
+  if (!rows.length) return box.replaceChildren(h("div", { class: "empty", text: all.length ? "Ningún código con estos filtros." : "Todavía no hay códigos." }));
+  box.replaceChildren(...rows.map((k) => {
+    const pic = isScreen(k)
+      ? h("div", { class: "thumb" }, h("img", { loading: "lazy", alt: "", src: `/img/codigo/${k.codigo}/zoom.jpg`,
+          onerror: (e) => e.target.parentNode.replaceWith(h("div", { class: "thumb chat", text: "sin captura" })) }))
+      : h("div", { class: "thumb chat" }, h("div", {}, h("b", { text: k.fuente === "manual" ? "a mano" : "chat" }), h("br"), (k.autor || "").replace(/\s*\[.*\]$/, "")));
+    const meta = [clock(k.hora).slice(5, 16).replace("-", "/"), ago(k.hora), SOURCE[k.fuente] || k.fuente, k.categoria,
+      k.confirmacion_ms != null && isScreen(k) ? `confirmado en ${k.confirmacion_ms} ms` : null,
+      k.visto_otra_vez ? `visto otra vez ×${k.visto_otra_vez}` : null].filter(Boolean).join(" · ");
+    // De un código del chat: quién lo puso y qué es (moderador, suscriptor...)
+    const who = k.fuente === "chat" && k.autor ? `${k.autor.replace(/\s*\[.*\]$/, "")} · ${badgeText(k.insignias)}` : null;
+    const canTrust = !k.fiable && k.fuente === "chat" && k.autor_login && !isTrustedUser(k.autor_login, k.insignias);
+    return h("div", { class: "code" + (k.fiable ? "" : " untrusted"), title: "Ver la ficha del código", onclick: () => openCode(k.codigo) }, pic,
+      h("div", { class: "codemain" },
+        h("div", { class: "row", style: "gap:8px" }, h("span", { class: "codetxt", text: k.codigo }), h("span", { class: "tag", text: k.canal })),
+        h("div", { class: "row", style: "gap:8px" }, stateTag(k.tipo, stateShort(k), k.estado),
+          who ? h("span", { class: "hint", text: `puesto por ${who}`, title: `puesto por ${who}` }) : null),
+        h("div", { class: "sub", text: meta, title: meta })),
+      h("div", { class: "acts" },
+        canTrust ? h("button", { class: "btn sm", text: `Fiarse de ${k.autor_login}`, title: "Sus próximos códigos darán aviso (este se queda guardado)",
+          onclick: (e) => { e.stopPropagation(); trustUser(k.autor_login); } }) : null,
+        h("button", { class: "btn sm", text: "Copiar", onclick: (e) => { e.stopPropagation(); copyCode(k.codigo); } }),
+        h("button", { class: "btn sm primary", text: "Ver ficha", onclick: (e) => { e.stopPropagation(); openCode(k.codigo); } })));
+  }));
+}
+for (const id of ["cfilter", "cstate", "conly"]) $(id).onchange = () => { codesSig = ""; S && renderCodes(S); };
+$("csearch").oninput = () => { codesSig = ""; S && renderCodes(S); };
+$("big").onclick = () => $("big").close();
+const zoomImg = (src) => { $("bigimg").src = src; $("big").showModal(); };
+
+// ------------------------------------------------------------------ ficha de un código
+async function openCode(code) {
+  let r;
+  try { r = await call("/api/codigo?codigo=" + encodeURIComponent(code)); } catch (e) { return toast(e.message, true); }
+  const f = r.ficha || {}, img = r.imagenes || {}, ent = f.entrega || {}, rt = f.retrasos_ms || {}, hr = f.horas || {};
+  const dl = (pairs) => h("dl", { class: "kv" }, pairs.filter(([, val]) => val != null && val !== "").flatMap(([k, val]) => [h("dt", { text: k }), h("dd", {}, val)]));
+  const ms = (x) => x == null ? null : `${x} ms`;
+  const detect = h("div", { class: "panel2" }, h("h3", { text: "Cuándo y dónde se vio" }),
+    img.captura ? h("div", { class: "pic", title: "Ver la captura entera", onclick: () => zoomImg(img.captura) },
+      h("img", { src: img.captura, alt: "" }), img.zoom ? h("img", { class: "inset", src: img.zoom, alt: "" }) : null) : null,
+    h("div", { style: img.captura ? "margin-top:14px" : "" }, dl([
+      ["Canal", h("a", { href: f.url_canal || "#", target: "_blank", rel: "noopener", text: f.canal || "?" })],
+      ["Fuente", (SOURCE[f.fuente] || f.fuente || "?") + (f.autor ? ` · ${f.autor.replace(/\s*\[.*\]$/, "")}` : "")],
+      ["Qué es en el chat", f.chat ? badgeText(f.chat.roles && f.chat.roles.filter((b) => b !== "everyone")) : null],
+      ["De fiar", f.chat && f.chat.login ? (f.fiable !== false || isTrustedUser(f.chat.login, f.chat.roles)
+        ? (f.fiable !== false ? "sí: dio aviso" : "ahora sí (sus próximos códigos darán aviso)")
+        : h("span", {}, "no: se guardó sin aviso ", h("button", { class: "btn sm", style: "margin-left:6px", text: `Fiarse de ${f.chat.login}`,
+          onclick: () => trustUser(f.chat.login) }))) : null],
+      ["Texto leído", f.texto_original && f.texto_original !== f.codigo ? h("span", { class: "mono", text: f.texto_original }) : null],
+      ["Visto", clock(hr.visto_por_primera_vez)],
+      ["Confirmado en", ms(rt.visto_hasta_confirmado)],
+      ["Aviso en", ms(rt.confirmado_hasta_entregado)],
+      ["Desde el chat", ms(rt.total_desde_twitch_hasta_entregado)],
+      ["Directo", f.directo ? [f.directo.categoria, f.directo.titulo].filter(Boolean).join(" · ") : null],
+      ["Confianza", f.confianza != null ? `${Math.round(f.confianza * 100)} %` : null],
+    ])),
+    f.chat && f.chat.texto ? h("div", { class: "said", text: `${f.chat.usuario || f.autor || ""}: ${f.chat.texto}` }) : null);
+  const alertBox = h("div", { class: "panel2" }, h("h3", { text: "Aviso" }),
+    dl([["Estado", f.estado],
+        ["Portapapeles", ent.copiado_al_portapapeles === true ? "copiado" : ent.copiado_al_portapapeles === false ? "no se pudo copiar" : null],
+        ["Pitido", ent.pitido === true ? "sí" : ent.pitido === false ? "no" : null]]));
+  const ctx = (f.contexto_chat_anterior || []).slice(-8);
+  fill($("cbody"),
+    h("div", { class: "cd-head" },
+      h("span", { class: "codetxt", text: f.codigo || code }), stateTag(r.tipo, f.fiable === false ? "no fiable" : STATE_TEXT[r.tipo], f.estado),
+      h("span", { class: "grow" }),
+      h("button", { class: "btn sm", text: "Copiar", onclick: () => copyCode(f.codigo || code) }),
+      h("button", { class: "btn sm ghost", text: "Abrir carpeta", title: r.carpeta, onclick: () => act(() => call("/api/abrir", { codigo: f.codigo || code })) }),
+      h("button", { class: "icon", text: "✕", title: "Cerrar", onclick: () => $("cdlg").close() })),
+    h("div", { class: "cd-body" },
+      h("div", { class: "cd-grid" }, detect, alertBox),
+      ctx.length ? h("div", { class: "panel2" }, h("h3", { text: "Lo que se decía en el chat justo antes" }),
+        h("div", { class: "said", style: "margin-top:0", text: ctx.map((m) => typeof m === "string" ? m : `${(m.hora || "").slice(11, 19)}  ${m.usuario || "?"}: ${m.texto || ""}`).join("\n") })) : null));
+  if (!$("cdlg").open) $("cdlg").showModal();
+}
+$("cdlg").onclick = (e) => { if (e.target === $("cdlg")) $("cdlg").close(); };
+
+// ------------------------------------------------------------------ estadísticas
+let statsAt = 0;
+async function loadStats(force) {
+  if (!force && Date.now() - statsAt < 15000) return;
+  statsAt = Date.now();
+  let s;
+  try { s = await call("/api/estadisticas"); } catch (e) { return toast(e.message, true); }
+  const box = $("stats");
+  if (!s.total) return box.replaceChildren(h("div", { class: "empty", text: "Cuando se vean códigos, aquí saldrá qué canales dan más, a qué horas y cuánto tarda el programa en confirmarlos." }));
+  const top = s.canales[0], maxN = Math.max(1, ...s.canales.map((c) => c.fiables));
+  const peak = s.por_hora.indexOf(Math.max(...s.por_hora));
+  const srcName = { pantalla: "pantalla", chat: "chat", qr: "QR", manual: "a mano" };
+  const chart = (items) => { const m = Math.max(1, ...items.map((x) => x.n));
+    return h("div", { class: "chart" }, items.map((x) => h("div", { title: `${x.tip}: ${plural(x.n, "código", "códigos")}` },
+      h("i", { class: x.n ? "" : "zero", style: `height:${Math.max(2, x.n / m * 100)}%` }), h("span", { text: x.label })))); };
+  const live = (name) => (S ? liveInfo(S, name) : {});
+  box.replaceChildren(
+    kpiRow(h("div", { class: "kpis" }), [
+      kpi(s.fiables, "Códigos fiables", s.total > s.fiables ? `y ${s.total - s.fiables} no fiables (de usuarios del chat)` : "todos de gente de fiar"),
+      kpi(top ? top.canal : "—", "Canal que más da ahora", top ? `${plural(top.semana, "código", "códigos")} en 7 días` : ""),
+      kpi(`${String(peak).padStart(2, "0")}:00`, "Hora con más códigos", plural(s.por_hora[peak], "código", "códigos")),
+      kpi(Object.entries(s.por_fuente).map(([k, v]) => `${v} ${srcName[k] || k}`).join(" · ") || "—", "De dónde salen", "pantalla, chat o QR")]),
+    h("div", { class: "card", style: "overflow-x:auto" },
+      h("h2", {}, "Canales ", h("small", { text: "ordenados por los que más códigos dan últimamente; a esos se les dan más fotos por segundo" })),
+      h("table", {}, h("thead", {}, h("tr", {}, ...["Canal", "", "24 h", "7 días", "Total", "Último código", "Confirmación", "Rendimiento"].map((t, i) => h("th", { class: i >= 2 && i <= 4 ? "n" : "", text: t })))),
+        h("tbody", {}, s.canales.map((c) => { const fps = live(c.canal).fotos_s_pedidas;
+          return h("tr", {},
+            h("td", {}, h("b", { text: c.canal })),
+            h("td", { style: "width:26%" }, h("div", { class: "bar", title: Object.entries(c.por_fuente).map(([k, v]) => `${v} de ${srcName[k] || k}`).join(", ") }, h("i", { style: `width:${c.fiables / maxN * 100}%` }))),
+            h("td", { class: "n", text: c.hoy }), h("td", { class: "n", text: c.semana }), h("td", { class: "n", text: c.fiables }),
+            h("td", { text: c.ultimo ? ago(c.ultimo) : "—", title: clock(c.ultimo) }),
+            h("td", { text: c.confirmacion_ms != null ? `${c.confirmacion_ms} ms` : "—", title: "Lo que tarda el programa desde que ve el código hasta que lo da por bueno (mediana)" }),
+            h("td", {}, fps ? `${num(fps, 0)} fotos/s ` : "— ", c.puntuacion > 0 ? h("span", { class: "tag", style: "color:var(--hot)", text: `${num(c.puntuacion)} pts`, title: "Puntuación: cada código suma 1 el día que sale y vale la mitad cada semana que pasa." }) : null));
+        })))),
+    h("div", { class: "two" },
+      h("div", { class: "card" }, h("h2", {}, "Por hora del día ", h("small", { text: "a qué horas salen los códigos" })),
+        chart(s.por_hora.map((n, i) => ({ n, label: i % 3 ? "" : String(i).padStart(2, "0"), tip: `${String(i).padStart(2, "0")}:00` })))),
+      h("div", { class: "card" }, h("h2", {}, "Últimos 14 días"),
+        chart(s.por_dia.map((x) => ({ n: x.codigos, label: x.dia.slice(8), tip: x.dia }))))),
+  );
+}
+
+// ------------------------------------------------------------------ datos
+let dataAt = 0;
+async function loadData(force) {
+  if (!force && Date.now() - dataAt < 15000) return;
+  dataAt = Date.now();
+  let u;
+  try { u = await call("/api/datos"); } catch (e) { return toast(e.message, true); }
+  const tile = (big, label, sub) => kpi(big, label[0].toUpperCase() + label.slice(1), sub);
+  const days = h("select", {}, ...[["0", "todos"], ["1", "de más de 1 día"], ["7", "de más de 7 días"], ["30", "de más de 30 días"], ["90", "de más de 90 días"]].map(([v, t]) => h("option", { value: v, text: t, selected: v === "30" })));
+  const chan = h("select", {}, h("option", { value: "", text: "de todos los canales" }), ...u.canales_con_codigos.map((c) => h("option", { value: c, text: "solo de " + c })));
+  const only = h("input", { type: "checkbox" });
+  const clean = async (body, what) => {
+    let pre;
+    try { pre = await call("/api/limpiar", body); } catch (e) { return toast(e.message, true); }
+    const n = pre.codigos ?? pre.archivos;
+    if (!n) return toast("No hay nada que borrar con esos filtros");
+    if (!await ask(`¿Borrar ${what(pre)}?`, `Se liberan ${mb(pre.bytes)}. No se puede deshacer.`, "Borrar", true)) return;
+    await act(() => call("/api/limpiar", { ...body, confirmar: true }), "Borrado");
+    loadData(true); statsAt = 0; codesSig = "";
+  };
+  $("data").replaceChildren(
+    kpiRow(h("div", { class: "kpis" }), [
+      tile(mb(u.codigos.bytes), "códigos y capturas", `${plural(u.codigos.cantidad, "código", "códigos")}` + (u.codigos.mas_antiguo ? `, el más antiguo ${ago(u.codigos.mas_antiguo)}` : "")),
+      tile(mb(u.registros.bytes), "registros", "lo que va pasando (logs)"),
+      tile(mb(u.muestras_y_vistas.bytes), "muestras y fotos de directos", "para elegir las zonas"),
+      tile(mb(u.base_de_datos.bytes), "base de datos", "la lista de códigos"),
+      u.diagnostico ? tile(mb(u.diagnostico.bytes), "diagnóstico", `se guarda ${u.diagnostico.dias} días y se borra solo`) : null]),
+    h("div", { class: "card" },
+      h("h2", {}, "Borrar códigos ", h("small", { text: "se borra la ficha, las capturas y la fila de la lista. Antes de borrar te digo cuántos son." })),
+      h("div", { class: "row" }, "Borrar los códigos", days, chan, h("label", { class: "row", style: "gap:6px" }, only, "solo los no fiables"),
+        h("span", { class: "grow" }),
+        h("button", { class: "btn danger", text: "Ver cuántos son y borrar", onclick: () => clean(
+          { tipo: "codigos", dias: Number(days.value), canal: chan.value || null, no_fiables: only.checked },
+          (p) => plural(p.codigos, "código", "códigos")) }))),
+    h("div", { class: "card" },
+      h("div", { class: "row" }, h("div", { class: "grow" }, h("h2", { style: "margin:0 0 2px", text: "Vaciar los registros" }),
+        h("span", { class: "hint", text: "Los registros solo sirven para ver qué ha pasado. El programa ya los limita a 30 MB por archivo." })),
+        h("button", { class: "btn danger", text: "Vaciar registros", onclick: () => clean({ tipo: "registros" }, (p) => plural(p.archivos, "archivo de registro", "archivos de registro")) }))),
+  );
+}
+
+// ------------------------------------------------------------------ ajustes
+let settingsSig = "";
+function renderSettings(d) {
+  const al = d.aviso, g = d.general;
+  const sig = JSON.stringify([al, g, d.chat_autores]);
+  if (sig === settingsSig) return;
+  settingsSig = sig;
+  const set = (body, msg) => act(() => call("/api/ajustes", body), msg);
+  const sw = (on, fn, title) => h("button", { class: "switch" + (on ? " on" : ""), title, role: "switch", "aria-checked": String(on), onclick: fn });
+  const field = (title, text, control) => h("div", { class: "field" }, h("div", {}, h("b", { text: title }), h("small", { text })), control);
+  const max = g.max_videos;
+
+  $("settings").replaceChildren(
+    h("div", { class: "card" },
+      h("h2", {}, "Aviso cuando sale un código"),
+      field("Copiar al portapapeles", "El código queda copiado, listo para pegarlo donde quieras.",
+        sw(al.portapapeles, () => set({ portapapeles: !al.portapapeles }))),
+      field("Pitido al salir un código", "Tres pitidos cortos para que te enteres aunque no estés mirando.", sw(al.pitido, () => set({ pitido: !al.pitido }))),
+      field("Probar el aviso", "Usa el código falso TEST-1234-ABCD: lo copia y pita, pero no apunta nada.",
+        h("button", { class: "btn primary", text: "Probar ahora", onclick: () => act(() => call("/api/probar", {}), "Aviso de prueba enviado") }))),
+    chatCard(g, d.chat_autores),
+    h("div", { class: "card" },
+      h("h2", {}, "Vídeo y rendimiento"),
+      field("Máximo de vídeos a la vez", "Cada directo a 1080p gasta unos 8 Mbps de red.",
+        h("div", { class: "step" }, h("button", { text: "−", disabled: max <= 0, onclick: () => set({ max_videos: Math.max(0, max - 1) }) }),
+          h("span", { text: max ? plural(max, "vídeo", "vídeos") : "sin límite" }), h("button", { text: "+", onclick: () => set({ max_videos: max + 1 }) }))),
+      field("Calidad general", "Calidad por defecto para los canales.",
+        h("select", { onchange: (e) => set({ calidad: e.target.value }, "Calidad general: " + e.target.value) },
+          ...["1080p", "720p", "480p"].map((q) => h("option", { value: q, text: q, selected: q === g.calidad })))),
+      field("Más fotos por segundo a los canales que más códigos dan", "Se recalcula cada hora.",
+        sw(g.auto_boost, () => set({ auto_boost: !g.auto_boost })))),
+  );
+}
+
+// Las insignias del chat, en cristiano
+const BADGES = { broadcaster: "streamer", moderator: "moderador", vip: "VIP", subscriber: "suscriptor", founder: "fundador",
+  staff: "personal de Twitch", admin: "admin de Twitch", global_mod: "moderador global de Twitch", partner: "partner (verificado)",
+  premium: "Prime", turbo: "Turbo", "sub-gifter": "regala subs", "sub-gift-leader": "top regalando subs", bits: "bits",
+  "bits-leader": "top de bits", "artist-badge": "artista", "no_audio": "sin audio", "no_video": "solo escucha" };
+const badgeText = (list) => (list || []).length ? list.map((b) => BADGES[b] || b).join(", ") : "espectador sin insignias";
+const isTrustedUser = (login, badges) => !!S && ((S.general.chat_cuentas || []).includes(login)
+  || (badges || []).some((b) => (S.general.chat_roles || []).includes(b)));
+const trustUser = (login) => act(() => call("/api/ajustes", { chat_cuenta_anadir: login }),
+  `${login} es de confianza: sus próximos códigos darán aviso`);
+
+// De quién se fía un código del chat: por su insignia (la pone Twitch) o por su nombre exacto
+const CHAT_ROLES = [
+  ["broadcaster", "El streamer", "el dueño del canal"],
+  ["moderator", "Moderadores", "los de la espada verde"],
+  ["vip", "VIP", "los del diamante"],
+  ["staff", "Personal de Twitch", "empleados de Twitch, con su insignia oficial: no se puede falsificar"],
+  ["subscriber", "Suscriptores", "ojo: cualquiera que pague puede escribir un código falso"],
+];
+function chatCard(g, authors) {
+  const set = (body, msg) => act(() => call("/api/ajustes", body), msg);
+  const roles = g.chat_roles || [], users = g.chat_cuentas || [];
+  const everyone = roles.includes("everyone");
+  const inp = h("input", { class: "txt grow", placeholder: "nombre de usuario de Twitch, p. ej. playstation", spellcheck: false });
+  const add = () => { const v = inp.value.trim(); if (v) set({ chat_cuenta_anadir: v }, `${v}: sus códigos son de fiar`); };
+  inp.onkeydown = (e) => { if (e.key === "Enter") add(); };
+  return h("div", { class: "card" },
+    h("h2", {}, "Chat: de quién se fía ", h("small", { text: "sus códigos dan aviso; los del resto solo se guardan, como «no fiables»" })),
+    everyone ? h("p", { class: "hint warn", text: "En config.toml está «everyone»: se fía de todo el mundo." }) : null,
+    h("div", { class: "roles" }, CHAT_ROLES.map(([r, title, text]) => {
+      const on = roles.includes(r);
+      return h("button", { class: "opt" + (on ? " on" : ""), onclick: () => set({ chat_rol: { rol: r, si: !on } }, `${title}: ${on ? "ya no se fían" : "se fían"} sus códigos`) },
+        h("b", { text: (on ? "✓ " : "") + title }), h("small", { text }));
+    })),
+    h("div", { class: "field" },
+      h("div", {}, h("b", { text: "Cuentas de confianza" }),
+        h("small", { text: "Por su nombre de usuario exacto, en cualquier canal: por ejemplo cuentas oficiales que regalen códigos. Nadie más puede usar ese nombre." })),
+      h("div", { class: "row", style: "min-width:min(100%,420px)" }, inp, h("button", { class: "btn", text: "Añadir", onclick: add }))),
+    h("div", { class: "chips" }, users.length ? users.map((u) => h("span", { class: "tag sent", style: "padding-right:3px" }, u,
+      h("button", { class: "icon x", text: "✕", title: `Quitar ${u}`, style: "width:18px;height:18px;margin-left:4px;font-size:11px",
+        onclick: () => set({ chat_cuenta_quitar: u }, `${u}: ya no es de confianza`) }))) : h("span", { class: "hint", text: "Ninguna" })),
+    authorsBlock(authors));
+}
+// Quién ha puesto códigos en el chat sin ser de fiar: sus códigos se guardaron sin aviso
+function authorsBlock(authors) {
+  const list = authors || [];
+  return h("div", { class: "authors" },
+    h("div", { class: "head", style: "margin:16px 0 8px" }, h("h2", {}, "Han puesto códigos sin ser de fiar ",
+      h("small", { text: "se guardaron sin aviso. Si alguno es de fiar, pulsa «Fiarse» y sus próximos códigos darán aviso." }))),
+    list.length ? h("div", { class: "atable" },
+      h("div", { class: "arow ahead" }, ["Usuario", "Qué es en el chat", "Dónde", "Códigos", ""].map((t) => h("span", { text: t }))),
+      list.map((a) => h("div", { class: "arow" },
+        h("span", {}, h("b", { text: a.nombre }), a.nombre.toLowerCase() !== a.login ? h("span", { class: "hint", text: ` (${a.login})` }) : null),
+        h("span", { class: "hint", text: badgeText(a.insignias) }),
+        h("span", { class: "hint", text: a.canales.join(", ") }),
+        h("span", { title: `El último: ${a.ultimo_codigo} (${clock(a.ultimo)})` }, h("b", { text: a.codigos }), h("span", { class: "hint", text: ` · ${ago(a.ultimo)}` })),
+        a.de_confianza ? h("span", { class: "tag ok", text: "✓ ya es de confianza" })
+          : h("button", { class: "btn sm", text: "Fiarse", title: `Sus próximos códigos darán aviso`, onclick: () => trustUser(a.login) }))))
+      : h("div", { class: "hint", text: "Nadie todavía: aquí saldrá quién ponga en el chat un código con formato válido sin ser de fiar." }));
+}
+
+// ------------------------------------------------------------------ diagnóstico
+const D = { range: "24h", since: 0, until: 0, at: 0, sum: null, check: null, level: "avisos", chan: "", text: "", moment: "" };
+const CAT = { video: "Analizando", tarde: "Con retraso", anuncios: "Anuncios", espera: "En espera", sin_video: "En directo sin vídeo",
+  conectando: "Conectando / tras un corte", offline: "Offline", solo_chat: "Solo chat", pausado: "En pausa", apagado: "Programa apagado" };
+const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+const dayTime = (ts) => new Date(ts * 1000).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const lvl = (n) => h("span", { class: "lvl " + n, text: n });
+const pct = (v) => v == null ? "—" : `${num(v, v >= 99.95 || v === 0 ? 0 : 1)} %`;
+function diagRange() {
+  const now = Date.now() / 1000, d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const today = d0.getTime() / 1000;
+  return { "6h": [now - 6 * 3600, now], hoy: [today, now], ayer: [today - 86400, today], "7d": [now - 7 * 86400, now],
+    sesion: [D.since, D.until || now] }[D.range] || [now - 86400, now];
+}
+const qs = (o) => Object.entries(o).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+
+function renderDiagNow(d) {
+  // Lo de ahora mismo: problemas activos y los botones. Se repinta cada 2 s.
+  const p = d.programa, on = d.control.encendido, probs = (on && p && p.problemas) || [];
+  const sig = JSON.stringify([on, probs.map((x) => [x.clave, x.mensaje, Math.floor(x.segundos / 30)]), D.check && D.check.ts]);
+  if ($("diagnow").dataset.sig === sig) return;
+  $("diagnow").dataset.sig = sig;
+  const head = on ? (probs.length ? `${plural(probs.length, "problema", "problemas")} ahora mismo` : "Todo en orden ahora mismo") : "El programa está apagado";
+  const c = D.check;
+  $("diagnow").replaceChildren(h("div", { class: "card" },
+    h("div", { class: "row", style: "margin-bottom:10px" },
+      h("h2", { class: "grow", style: "margin:0;min-width:210px" }, head, " ", h("small", { text: on ? "se revisa cada 5 s" : "" })),
+      h("button", { class: "btn", text: "Comprobar todo", title: "Revisa red, Twitch, chat, GPU, disco, hora, batería… Hazlo antes de que empiece lo importante.", onclick: runCheck }),
+      h("button", { class: "btn", text: "Marcar este momento", title: "¿Ha salido un código y no lo ha pillado? Márcalo y mañana sabrás qué pasaba.", onclick: openMark }),
+      h("button", { class: "btn primary", text: "Crear informe", title: "Un .zip con todo lo del periodo elegido abajo, para revisarlo o mandarlo.", onclick: makeReport })),
+    probs.length ? h("div", { class: "probs" }, probs.map((x) => h("div", { class: "prob" }, lvl(x.nivel),
+      h("span", { class: "grow", text: x.mensaje }), h("span", { class: "hint", text: "desde hace " + dur(x.segundos) })))) : null,
+    c ? h("div", { class: "checks", style: "margin-top:6px" },
+      h("div", { class: "hint", style: "margin-bottom:4px" }, `Comprobación de ${clock(c.hora).slice(11)}: ${c.resumen.ok} bien, ${c.resumen.aviso} avisos, ${c.resumen.mal} mal (${num(c.segundos)} s)`),
+      c.resultados.map((r) => h("div", { class: "row" }, lvl(r.estado === "ok" ? "ok" : r.estado === "aviso" ? "aviso" : "error"),
+        h("b", { text: r.nombre, style: "min-width:150px" }), h("span", { class: "grow", text: r.detalle })))) : null));
+}
+async function runCheck() {
+  toast("Comprobando… tarda unos segundos");
+  try { D.check = (await call("/api/diag/comprobar", {})).comprobacion; $("diagnow").dataset.sig = ""; if (S) renderDiagNow(S); }
+  catch (e) { toast(e.message, true); }
+}
+function openMark() {
+  const sel = $("mch");
+  sel.replaceChildren(h("option", { value: "", text: "Sin canal concreto" }), ...(S ? S.canales : []).map((c) => h("option", { value: c.nombre, text: c.nombre })));
+  $("mnote").value = "";
+  $("mno").onclick = () => $("mdlg").close();
+  $("myes").onclick = async () => { $("mdlg").close(); await act(() => call("/api/diag/marca", { canal: sel.value || null, nota: $("mnote").value }), (r) => r.mensaje); D.at = 0; loadDiag(); };
+  $("mdlg").showModal();
+  $("mnote").focus();
+}
+async function makeReport() {
+  const [desde, hasta] = diagRange();
+  toast("Creando el informe…");
+  await act(() => call("/api/diag/informe", { desde, hasta }), (r) => "Informe creado: " + r.archivo.split(/[\\/]/).pop());
+}
+
+async function loadDiag(force) {
+  if (!force && D.sum) {
+    if (Date.now() - D.at < 60000) return;
+    // Se actualiza solo cada minuto, pero no mientras lees los detalles de un evento o usas un
+    // filtro: al repintarse se cerraría lo que tienes abierto
+    const el = document.activeElement;
+    if (document.querySelector("#diag .ev > div:not(.head):not([hidden])") || (el && $("diag").contains(el) && /^(INPUT|SELECT)$/.test(el.tagName))) return;
+  }
+  D.at = Date.now();
+  const [desde, hasta] = diagRange();
+  let s;
+  try { s = await call("/api/diag/resumen?" + qs({ desde, hasta })); } catch (e) { return toast(e.message, true); }
+  D.sum = s;
+  renderDiag(s);
+  loadEvents();
+  loadNear();
+}
+function sessionLabel(x) {
+  return `${dayTime(x.inicio).slice(0, 12)} · ${dur(x.duracion_s)} · ${x.como_acabo}`;
+}
+function renderDiag(s) {
+  const errs = (s.eventos_por_nivel.error || 0) + (s.eventos_por_nivel.grave || 0);
+  const probTime = s.problemas.reduce((a, p) => a + p.duracion_s, 0);
+  const range = h("select", { onchange: (e) => { D.range = e.target.value; loadDiag(true); } },
+    [["6h", "Últimas 6 horas"], ["24h", "Últimas 24 horas"], ["hoy", "Hoy"], ["ayer", "Ayer"], ["7d", "Últimos 7 días"]]
+      .map(([v, t]) => h("option", { value: v, text: t, selected: D.range === v })),
+    D.range === "sesion" ? h("option", { value: "sesion", text: "Una sesión", selected: true }) : null);
+  const sess = h("select", { title: "Cada vez que se encendió el programa", onchange: (e) => {
+      if (!e.target.value) return; const [a, b] = e.target.value.split("|"); D.range = "sesion"; D.since = +a; D.until = +b || 0; loadDiag(true); } },
+    h("option", { value: "", text: s.sesiones.length ? `Ver una sesión (${s.sesiones.length})` : "Sin sesiones en este periodo" }),
+    s.sesiones.map((x) => h("option", { value: `${x.inicio - 30}|${x.fin ? x.fin + 30 : ""}`, text: sessionLabel(x) })));
+  fill($("diag"),
+    h("div", { class: "row gap" }, range, sess, h("span", { class: "grow" }),
+      h("span", { class: "hint", text: `${dayTime(s.desde)} → ${dayTime(s.hasta)}` }),
+      h("button", { class: "btn sm", text: "Actualizar", onclick: () => loadDiag(true) })),
+    kpiRow(h("div", { class: "kpis" }), [
+      kpi(dur(s.encendido_s), "Encendido", plural(s.sesiones.length, "sesión", "sesiones")),
+      kpi(s.caidas, "Caídas", s.caidas ? "mira «Eventos» (nivel grave)" : "ninguna", s.caidas > 0),
+      kpi(s.problemas.length, "Problemas distintos", s.problemas.length ? `${dur(probTime)} en total` : "ninguno", s.problemas.length > 0),
+      kpi(errs, "Errores", plural(s.eventos_por_nivel.aviso || 0, "aviso", "avisos"), errs > 0),
+      kpi(s.codigos.fiables, "Códigos", s.codigos.confirmacion_mediana_ms != null ? `confirmados en ${s.codigos.confirmacion_mediana_ms} ms (mediana)` : "en este periodo"),
+      kpi(s.casi_codigos, "Casi códigos", "lecturas que no se confirmaron", s.casi_codigos > 0)]),
+    timelineCard(s.linea_de_tiempo),
+    channelsCard(s.canales),
+    s.problemas.length ? h("div", { class: "card gap" }, h("h2", {}, "Problemas ", h("small", { text: "ordenados por el tiempo que duraron" })),
+      h("table", {}, h("tbody", {}, s.problemas.map((p) => h("tr", {}, h("td", { style: "width:70px" }, lvl(p.nivel)), h("td", { text: p.mensaje }),
+        h("td", { class: "n", text: p.veces > 1 ? `${p.veces} veces` : "" }), h("td", { class: "n", text: dur(p.duracion_s) })))))) : null,
+    pcCard(s),
+    momentCard(),
+    s.errores_frecuentes.length ? h("div", { class: "card gap" }, h("h2", {}, "Errores y avisos más repetidos ", h("small", { text: "pulsa uno para ver sus detalles abajo" })),
+      h("table", {}, h("tbody", {}, s.errores_frecuentes.slice(0, 15).map((g) => h("tr", { style: "cursor:pointer", onclick: () => { D.text = g.mensaje.slice(0, 60); D.level = "todo"; loadEvents(true); $("evcard").scrollIntoView({ behavior: "smooth" }); } },
+        h("td", { style: "width:70px" }, lvl(g.nivel)), h("td", {}, h("b", { text: (g.componente || "-") + ": " }), g.mensaje),
+        h("td", { class: "n", text: `×${g.veces}` }), h("td", { class: "n hint", text: hhmm(g.ultima) })))))) : null,
+    h("div", { class: "card gap", id: "evcard" }),
+    h("div", { class: "card gap", id: "nearcard" }),
+  );
+  if (D.moment) runMoment(D.moment);
+}
+function timelineCard(t) {
+  const span = Math.max(1, t.hasta - t.desde);
+  const lane = (segs, name) => h("div", { class: "lane", title: "Pulsa para ver qué pasaba en ese momento",
+      onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); momentAt(t.desde + (e.clientX - r.left) / r.width * span); } },
+    segs.filter((x) => x.estado !== "offline").map((x) => h("i", { class: "s-" + x.estado,
+      style: `left:${(x.desde - t.desde) / span * 100}%;width:${(x.hasta - x.desde) / span * 100}%`,
+      title: `${name}: ${CAT[x.estado] || x.estado} · ${hhmm(x.desde)}–${hhmm(x.hasta)} (${dur(x.hasta - x.desde)})` })));
+  const ticks = [0, .25, .5, .75, 1].map((f) => h("span", { text: (span > 86400 ? dayTime(t.desde + f * span).slice(0, 11) : hhmm(t.desde + f * span)) }));
+  const used = new Set(t.canales.flatMap((c) => c.tramos.map((x) => x.estado)));
+  return h("div", { class: "card gap" },
+    h("h2", {}, "Línea de tiempo ", h("small", { text: "qué estaba haciendo cada canal. Lo rojo es lo que hay que mirar: en directo pero sin vídeo. Pulsa en cualquier punto para ver ese momento." })),
+    h("div", { class: "legend" }, Object.entries(CAT).filter(([k]) => used.has(k) || k === "apagado").map(([k, v]) => h("span", {}, h("i", { class: "s-" + k }), v))),
+    t.canales.length ? h("div", { class: "tl" },
+      h("span", { class: "name hint", text: "Programa" }), lane(t.programa.map((x) => ({ ...x, estado: x.estado === "apagado" ? "apagado" : "encendido" })), "Programa"),
+      t.canales.flatMap((c) => [h("span", { class: "name", text: c.canal, title: c.canal }), lane(c.tramos, c.canal)]),
+      h("span", {}), h("div", { class: "tl-axis" }, ticks))
+      : h("div", { class: "empty", text: "Todavía no hay datos de este periodo: se apuntan cada 30 s mientras el programa está encendido." }));
+}
+function channelsCard(rows) {
+  if (!rows.length) return null;
+  const head = ["Canal", "En directo", "Cobertura", "Fotos/s", "Retraso máx", "Cortes", "Por retraso", "Anuncios", "Códigos", "Casi"];
+  return h("div", { class: "card gap", style: "overflow-x:auto" },
+    h("h2", {}, "Canales ", h("small", { text: "cobertura = parte del tiempo en directo en la que se estaba analizando su vídeo. Si no es ~100 %, la línea de tiempo dice por qué." })),
+    h("table", {}, h("thead", {}, h("tr", {}, head.map((t, i) => h("th", { class: i ? "n" : "", text: t })))),
+      h("tbody", {}, rows.map((c) => {
+        const low = c.cobertura_pct != null && c.cobertura_pct < 90;
+        const lost = Object.entries(c.tiempos_s).filter(([k]) => ["sin_video", "anuncios", "espera", "tarde", "conectando"].includes(k)).map(([k, v]) => `${CAT[k]}: ${dur(v)}`).join("\n");
+        return h("tr", {},
+          h("td", {}, h("b", { text: c.canal }), c.video_a_golpes ? h("span", { class: "tag", style: "margin-left:6px", text: "vídeo a golpes",
+            title: "Twitch no da baja latencia a este canal: el vídeo llega en trozos de ~2 s, se ve hasta 2 s más tarde y se analizan pocas fotos de cada trozo. No es el PC ni la red." }) : null),
+          h("td", { class: "n", text: c.en_directo_s ? dur(c.en_directo_s) : "—" }),
+          h("td", { class: "n", title: lost }, h("span", { class: low ? "late" : "", style: low ? "color:var(--warn);font-weight:700" : "", text: pct(c.cobertura_pct) })),
+          h("td", { class: "n", text: c.fotos_s != null ? `${num(c.fotos_s)} de ${num(c.fotos_s_pedidas, 0)}` : "—" }),
+          h("td", { class: "n", text: c.retraso_max_s ? `${num(c.retraso_max_s)} s` : "—" }),
+          h("td", { class: "n", text: c.cortes || "" }), h("td", { class: "n", text: c.reconexiones_por_retraso || "" }),
+          h("td", { class: "n", text: c.pausas_de_anuncios || "" }), h("td", { class: "n", text: c.codigos || "" }),
+          h("td", { class: "n", text: (c.lectura_sin_confirmar + c.lectura_dudosa) || "" }));
+      }))));
+}
+function spark(label, xs, ys, unit, max) {
+  const vals = ys.filter((v) => v != null);
+  if (!vals.length) return null;
+  const top = max || Math.max(1, ...vals), t0 = xs[0], t1 = xs[xs.length - 1] || t0 + 1;
+  const pts = xs.map((x, i) => ys[i] == null ? null : `${((x - t0) / Math.max(1, t1 - t0) * 300).toFixed(1)},${(60 - ys[i] / top * 58).toFixed(1)}`).filter(Boolean).join(" ");
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  return h("div", {}, h("div", { class: "row", style: "justify-content:space-between" }, h("b", { text: label }),
+      h("span", { class: "hint", text: `media ${num(avg, 0)}${unit} · máx ${num(Math.max(...vals), 0)}${unit}` })),
+    (() => { const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 300 62"); svg.setAttribute("preserveAspectRatio", "none"); svg.classList.add("spark");
+      const pl = document.createElementNS("http://www.w3.org/2000/svg", "polyline"); pl.setAttribute("points", pts); svg.append(pl); return svg; })());
+}
+function pcCard(s) {
+  const g = s.graficas_pc, pc = s.pc;
+  const charts = [spark("CPU", g.ts, g.cpu_pct, " %", 100), spark("GPU", g.ts, g.gpu_pct, " %", 100), spark("Memoria", g.ts, g.ram_pct, " %", 100), spark("Red", g.ts, g.red_mbps, " Mbps")].filter(Boolean);
+  if (!charts.length) return null;
+  const facts = [pc.red && `red: ${pc.red}`, pc.disco_libre_min_gb != null && `disco libre: ${num(pc.disco_libre_min_gb, 0)} GB como mínimo`,
+    pc.memoria_programa_mb && `memoria del programa: ${num(pc.memoria_programa_mb.inicio, 0)} → ${num(pc.memoria_programa_mb.final, 0)} MB (máx ${num(pc.memoria_programa_mb.maximo, 0)})`,
+    pc.gpu_temp && `GPU hasta ${num(pc.gpu_temp.maximo, 0)} °C`, pc.con_bateria && "⚠ estuvo con batería"].filter(Boolean).join(" · ");
+  return h("div", { class: "card gap" }, h("h2", {}, "El PC ", h("small", { text: facts })), h("div", { class: "sparks" }, charts));
+}
+function momentCard() {
+  const inp = h("input", { type: "datetime-local", class: "txt", step: 1, id: "mtime", value: D.moment || "" });
+  return h("div", { class: "card gap", id: "momcard" },
+    h("h2", {}, "¿Qué pasaba a una hora concreta? ", h("small", { text: "pon la hora en la que salió el código que no se pilló" })),
+    h("div", { class: "row" }, inp, h("button", { class: "btn", text: "Ver", onclick: () => inp.value && runMoment(inp.value) })),
+    h("div", { id: "momout", style: "margin-top:12px" }));
+}
+function momentAt(ts) {
+  const d = new Date(ts * 1000), z = (n) => String(n).padStart(2, "0");
+  const v = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  $("mtime").value = v;
+  runMoment(v);
+  $("momcard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+async function runMoment(v) {
+  D.moment = v;
+  let m;
+  try { m = await call("/api/diag/momento?ts=" + Date.parse(v) / 1000); } catch (e) { return toast(e.message, true); }
+  const out = $("momout");
+  if (!out) return;
+  const pc = m.pc;
+  fill(out,
+    h("p", { style: "margin:0 0 10px" }, h("b", { text: m.programa_encendido ? "El programa estaba encendido." : "El programa NO estaba encendido a esa hora (o no hay datos)." }),
+      pc ? ` CPU ${num(pc.cpu_pct, 0)} %, GPU ${num(pc.gpu_pct, 0)} %, memoria ${pc.ram_pct ?? "?"} %` + (pc.red_mbps != null ? `, red ${num(pc.red_mbps)} Mbps` : "") + (pc.chat_conectado === false ? ", CHAT DESCONECTADO" : "") : ""),
+    m.problemas_activos.length ? h("div", { class: "probs" }, m.problemas_activos.map((x) => h("div", { class: "prob" }, lvl(x.nivel), h("span", { class: "grow", text: x.mensaje }), h("span", { class: "hint", text: "desde " + clock(x.desde).slice(11) })))) : null,
+    m.canales.length ? h("table", { class: "gap" }, h("thead", {}, h("tr", {}, ["Canal", "Situación", "Fotos/s", "Retraso", "Según la plataforma"].map((t) => h("th", { text: t })))),
+      h("tbody", {}, m.canales.map((c) => h("tr", {}, h("td", {}, h("b", { text: c.canal })), h("td", { text: c.situacion }),
+        h("td", { text: c.fotos_vistas_s != null ? `${num(c.fotos_vistas_s)} de ${num(c.fotos_s_pedidas, 0)}` : "—" }),
+        h("td", { text: c.retraso_s ? `${num(c.retraso_s)} s` : "—" }), h("td", { text: c.en_directo_segun_twitch ? "en directo" : c.en_directo_segun_twitch === false ? "offline" : "?" }))))) : null,
+    m.codigos.length ? h("p", {}, h("b", { text: "Códigos cerca de esa hora: " }), m.codigos.map((c) => `${c.codigo} (${c.canal}, ${clock(c.hora).slice(11)})`).join(", ")) : null,
+    h("h2", { style: "margin-top:12px" }, "Lo que pasó alrededor ", h("small", { text: "3 min antes y 1 después" })),
+    m.eventos.length ? h("div", {}, m.eventos.map(eventRow)) : h("div", { class: "hint", text: "Nada apuntado alrededor de esa hora." }));
+}
+function eventRow(e) {
+  const det = e.detalles || {}, photos = [det.foto, ...(det.fotos || [])].filter(Boolean);
+  const body = h("div", { hidden: true },
+    photos.map((f) => h("img", { src: "/img/diag/" + f, alt: "", loading: "lazy" })),
+    Object.keys(det).length ? h("pre", { text: JSON.stringify(det, null, 2) }) : null);
+  return h("div", { class: "ev" },
+    h("div", { class: "head", onclick: () => { if (body.childNodes.length) body.hidden = !body.hidden; } },
+      h("span", { class: "time", text: dayTime(e.ts) }), lvl(e.nivel),
+      h("span", { class: "msg", text: e.mensaje }),
+      h("span", { class: "hint", text: (e.componente || "") + (photos.length ? " · 📷" : "") + (Object.keys(det).length ? " ▾" : "") })),
+    body);
+}
+async function loadEvents(force) {
+  const card = $("evcard");
+  if (!card) return;
+  const [desde, hasta] = diagRange();
+  let r;
+  try { r = await call("/api/diag/eventos?" + qs({ desde, hasta, nivel: D.level, canal: D.chan, texto: D.text, limite: 300 })); }
+  catch (e) { return toast(e.message, true); }
+  const chans = (S ? S.canales.map((c) => c.nombre) : []);
+  const txt = h("input", { class: "txt", placeholder: "Buscar en los eventos…", value: D.text, onchange: (e) => { D.text = e.target.value; loadEvents(true); } });
+  card.replaceChildren(
+    h("div", { class: "row", style: "margin-bottom:8px" }, h("h2", { class: "grow", style: "margin:0" }, "Eventos ", h("small", { text: `${r.eventos.length} (los más recientes primero; pulsa uno para ver sus detalles)` })),
+      h("select", { onchange: (e) => { D.level = e.target.value; loadEvents(true); } }, [["errores", "Solo errores"], ["avisos", "Avisos y errores"], ["todo", "Todo"]].map(([v, t]) => h("option", { value: v, text: t, selected: D.level === v }))),
+      h("select", { onchange: (e) => { D.chan = e.target.value; loadEvents(true); } }, h("option", { value: "", text: "Todos los canales" }), chans.map((c) => h("option", { value: c, text: c, selected: D.chan === c }))),
+      txt),
+    r.eventos.length ? h("div", {}, r.eventos.map(eventRow)) : h("div", { class: "hint", text: "Nada con estos filtros en este periodo." }));
+}
+async function loadNear() {
+  const card = $("nearcard");
+  if (!card) return;
+  const [desde, hasta] = diagRange();
+  let r;
+  try { r = await call("/api/diag/eventos?" + qs({ desde, hasta, nivel: "todo", tipos: "lectura_sin_confirmar,lectura_dudosa", limite: 60 })); }
+  catch { return; }
+  if (!r.eventos.length) return card.replaceChildren(h("h2", {}, "Lecturas que casi eran un código ", h("small", { text: "ninguna en este periodo" })));
+  card.replaceChildren(h("h2", {}, "Lecturas que casi eran un código ", h("small", { text: "el OCR vio algo con forma de código pero no lo dio por bueno. Si alguna era un código real, aquí sabrás por qué se escapó." })),
+    h("div", { class: "shots" }, r.eventos.map((e) => { const d = e.detalles || {};
+      return h("figure", {}, d.foto ? h("img", { src: "/img/diag/" + d.foto, alt: "", loading: "lazy", onclick: () => { $("bigimg").src = "/img/diag/" + d.foto; $("big").showModal(); } }) : null,
+        h("figcaption", {}, h("b", { text: d.codigo || "?" }), ` · ${e.canal || ""} · ${dayTime(e.ts)}`, h("br"), h("span", { class: "hint", text: e.mensaje.replace(/^\[[^\]]+\]\s*/, "") }))); })));
+}
+
+// ------------------------------------------------------------------ registro
+function renderLog(d) {
+  const pre = $("log"), atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  const sig = d.registro.length + (d.registro[d.registro.length - 1] || "");
+  if (pre.dataset.sig === sig) return;
+  pre.dataset.sig = sig;
+  pre.replaceChildren(...d.registro.map((l) => h("span", { class: / ERROR /.test(l) ? "e" : / WARNING /.test(l) ? "w" : "", text: l + "\n" })));
+  if (!d.registro.length) pre.textContent = "(sin registro todavía)";
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
+}
+
+// ------------------------------------------------------------------ editor de zona
+const MINZ = 0.05;
+const Z = {};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+async function openZone(name) {
+  let info;
+  try { info = await call(`/api/zona?canal=${encodeURIComponent(name)}`); } catch (e) { return toast(e.message, true); }
+  Z.name = name; Z.info = info; Z.rect = info.zona ? [...info.zona] : null;
+  Z.bgs = [];
+  if (info.vista) Z.bgs.push({ url: info.vista, label: "El directo", sub: info.vista_hora ? ago(info.vista_hora) : "" });
+  info.muestras.forEach((m, i) => Z.bgs.push({ url: m.url, label: m.codigo, sub: m.hora ? ago(m.hora) : "", caja: m.caja }));
+  Z.bg = 0;
+  buildZone();
+  if (!$("zdlg").open) $("zdlg").showModal();
+}
+function buildZone() {
+  const info = Z.info, boxes = info.muestras.filter((m) => m.caja);
+  Z.img = h("img", { alt: "" });
+  Z.sel = h("div", { id: "zsel" }, ...["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((d) => h("i", { class: "hd", "data-h": d })));
+  Z.boxEls = boxes.map((m) => h("div", { class: "box", title: m.codigo,
+    style: `left:${m.caja[0] * 100}%;top:${m.caja[1] * 100}%;width:${m.caja[2] * 100}%;height:${m.caja[3] * 100}%` }));
+  Z.none = h("div", { class: "none", text: "Todavía no hay ninguna imagen de este canal. En cuanto esté en directo unos segundos (o salga su primer código) podrás dibujar la zona aquí." });
+  Z.stage = h("div", { class: "stage", onpointerdown: zoneDown }, Z.img, Z.none, ...Z.boxEls, Z.sel);
+  Z.film = h("div", { class: "film" });
+  Z.infoEl = h("div", { class: "zinfo" });
+  $("zbody").replaceChildren(
+    h("h3", { text: `Zona de ${Z.name}` }),
+    h("p", { text: "Arrastra sobre la imagen para marcar dónde pone los códigos este canal. El programa solo analizará ese trozo: lee mejor la letra pequeña y no se confunde con el resto de la pantalla. Los recuadros amarillos son los sitios donde ya se han visto códigos." }),
+    Z.stage, Z.film, Z.infoEl,
+    h("div", { class: "actions" },
+      info.muestras.length ? h("button", { class: "btn ghost danger", text: "Borrar muestras", title: "Borra las fotos guardadas de los primeros códigos. Las próximas 5 que salgan se volverán a guardar.",
+        onclick: async () => { if (await ask("¿Borrar las muestras de este canal?", "Los próximos códigos que salgan se guardarán como muestras nuevas.", "Borrar", true)) {
+          await act(() => call("/api/muestras/borrar", { canal: Z.name }), "Muestras borradas"); openZone(Z.name); } } }) : null,
+      h("span", { class: "grow" }),
+      h("button", { class: "btn", text: "Toda la pantalla", onclick: () => { Z.rect = null; drawZone(); } }),
+      info.sugerida ? h("button", { class: "btn", text: "Zona sugerida", title: "La zona que cubre todos los sitios donde se han visto códigos, con margen.", onclick: () => { Z.rect = [...info.sugerida]; drawZone(); } }) : null,
+      h("button", { class: "btn ghost", text: "Cancelar", onclick: () => $("zdlg").close() }),
+      h("button", { class: "btn primary", text: "Guardar zona", onclick: async () => {
+        const r = await act(() => call("/api/canal", { accion: "ajustar", canal: Z.name, zona: Z.rect }),
+          (x) => (Z.rect ? "Zona guardada" : "Se mira toda la pantalla") + (x.en_caliente ? ": ya se está aplicando" : ""));
+        if (r) $("zdlg").close(); } })));
+  drawFilm(); drawZone();
+}
+function drawFilm() {
+  const bg = Z.bgs[Z.bg];
+  Z.img.hidden = !bg; Z.none.hidden = !!bg;
+  if (bg) Z.img.src = bg.url;
+  Z.boxEls.forEach((el, i) => el.classList.toggle("cur", !!bg && bg.caja === Z.info.muestras.filter((m) => m.caja)[i].caja));
+  Z.film.replaceChildren(...Z.bgs.map((b, i) => h("button", { class: i === Z.bg ? "on" : "", onclick: () => { Z.bg = i; drawFilm(); } },
+    h("img", { src: b.url, alt: "", loading: "lazy" }), h("span", {}, b.label + " ", h("small", { text: b.sub })))));
+  Z.film.hidden = Z.bgs.length < 2;
+}
+function drawZone() {
+  const r = Z.rect, boxes = Z.info.muestras.filter((m) => m.caja).map((m) => m.caja);
+  Z.sel.hidden = !r;
+  if (r) Z.sel.style.cssText = `left:${r[0] * 100}%;top:${r[1] * 100}%;width:${(r[2] - r[0]) * 100}%;height:${(r[3] - r[1]) * 100}%`;
+  const bits = [r ? `La zona ocupa el ${zonePct(r)} % de la pantalla.` : "Sin zona: se analiza toda la pantalla."];
+  if (r && boxes.length) {
+    const inside = boxes.filter((b) => b[0] >= r[0] && b[1] >= r[1] && b[0] + b[2] <= r[2] && b[1] + b[3] <= r[3]).length;
+    bits.push(inside === boxes.length ? h("span", { text: ` Dentro quedan los ${boxes.length} códigos vistos hasta ahora.` })
+      : h("span", { class: "bad", text: ` Ojo: ${boxes.length - inside} de los ${boxes.length} códigos vistos quedarían fuera.` }));
+  } else if (!boxes.length) bits.push(" Todavía no se ha visto ningún código en este canal: cuando salgan, sus sitios aparecerán aquí marcados.");
+  Z.infoEl.replaceChildren(...bits);
+}
+function zoneDown(e) {
+  if (!Z.bgs.length || e.button) return;
+  const box = Z.stage.getBoundingClientRect();
+  const at = (ev) => ({ x: clamp((ev.clientX - box.left) / box.width, 0, 1), y: clamp((ev.clientY - box.top) / box.height, 0, 1) });
+  const p = at(e), t = e.target;
+  const mode = t.classList.contains("hd") ? t.dataset.h : (t === Z.sel ? "move" : "new");
+  const before = Z.rect ? [...Z.rect] : null;
+  const start = mode === "new" ? [p.x, p.y, p.x, p.y] : [...Z.rect];
+  Z.stage.setPointerCapture(e.pointerId);
+  Z.stage.onpointermove = (ev) => {
+    const q = at(ev), dx = q.x - p.x, dy = q.y - p.y;
+    let [x0, y0, x1, y1] = start;
+    if (mode === "move") { const w = x1 - x0, hh = y1 - y0; x0 = clamp(x0 + dx, 0, 1 - w); y0 = clamp(y0 + dy, 0, 1 - hh); x1 = x0 + w; y1 = y0 + hh; }
+    else if (mode === "new") { x0 = Math.min(p.x, q.x); x1 = Math.max(p.x, q.x); y0 = Math.min(p.y, q.y); y1 = Math.max(p.y, q.y); }
+    else {
+      if (mode.includes("w")) x0 = clamp(x0 + dx, 0, x1 - MINZ);
+      if (mode.includes("e")) x1 = clamp(x1 + dx, x0 + MINZ, 1);
+      if (mode.includes("n")) y0 = clamp(y0 + dy, 0, y1 - MINZ);
+      if (mode.includes("s")) y1 = clamp(y1 + dy, y0 + MINZ, 1);
+    }
+    Z.rect = [x0, y0, x1, y1].map((v) => Math.round(v * 1000) / 1000);
+    drawZone();
+  };
+  Z.stage.onpointerup = () => {
+    Z.stage.onpointermove = Z.stage.onpointerup = null;
+    if (Z.rect && (Z.rect[2] - Z.rect[0] < MINZ || Z.rect[3] - Z.rect[1] < MINZ)) { Z.rect = mode === "new" ? before : Z.rect; drawZone(); }
+  };
+}
+
+// ------------------------------------------------------------------ bucle
+function render(d) {
+  renderHeader(d);
+  if (tab === "canales") { renderKpis(d); renderChannels(d); }
+  if (tab === "codigos") renderCodes(d);
+  if (tab === "ajustes") renderSettings(d);
+  if (tab === "registro") renderLog(d);
+  if (tab === "diagnostico") renderDiagNow(d);
+}
+async function refresh() {
+  let d;
+  try { d = await call("/api/estado"); }
+  catch { $("sdot").className = "dot"; $("stext").textContent = "Panel cerrado"; $("facts").textContent = "Vuelve a abrir panel.bat"; return; }
+  if (d.arranque && d.arranque !== BOOT) return location.reload();
+  S = d;
+  render(d);
+  if (tab === "estadisticas") loadStats();
+  if (tab === "datos") loadData();
+  if (tab === "diagnostico") loadDiag();
+}
+let first = "canales";
+try { first = localStorage.getItem("tab") || first; } catch {}
+show(TABS.some(([t]) => t === first) ? first : "canales");
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

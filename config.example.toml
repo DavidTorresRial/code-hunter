@@ -1,0 +1,133 @@
+# Copia este archivo como config.toml y edítalo.
+
+# Canales a vigilar. De Twitch, el nombre que sale en la URL, sin # («rubius»); de YouTube, su
+# @nombre («@ibai»). De YouTube se mira el vídeo; su chat todavía no se lee.
+# Cada canal puede ser solo su nombre o llevar sus propios ajustes (se cambian también desde el panel):
+#   { name = "canal", chat = false }                  no mirar su chat
+#   { name = "canal", screen = false }                no mirar su vídeo (solo el chat)
+#   { name = "canal", quality = "720p60,720p,best" }  bajar su vídeo a otra calidad
+#   { name = "canal", fps = 5 }                       otras fotos por segundo
+#   { name = "canal", zone = [0.6, 0, 1, 0.3] }       mirar solo una zona: [izquierda, arriba, derecha,
+#                                                     abajo] de 0 a 1 (se dibuja en el panel)
+# El orden es la prioridad: con [screen] max_videos, se miran primero los de arriba.
+channels = ["canal1", "canal2"]
+
+[codes]
+# Caracteres que puede tener un código (formato XXXX-XXXX-XXXX).
+# Si quitas letras que nunca salen (por ejemplo la O), el lector corrige
+# solo las confusiones típicas del OCR (O->0, I->1, S->5, B->8...).
+alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+# Exigir que el código mezcle letras y números (quita muchos falsos positivos).
+require_letters_and_digits = true
+
+[chat]
+enabled = true
+# Quién puede "disparar" el aviso del código (por su insignia en el chat):
+# broadcaster, moderator, vip, staff (personal de Twitch; admin y global_mod son sus insignias
+# antiguas), subscriber, everyone
+trusted = ["broadcaster", "moderator", "vip", "staff", "admin", "global_mod"]
+# Cuentas de las que fiarse en cualquier canal, por su nombre de usuario exacto (por ejemplo
+# cuentas oficiales que regalen códigos). También se cambian en el panel, en Ajustes.
+trusted_users = ["twitch", "twitchgaming", "twitchrivals", "playstation", "xbox", "nintendo", "ubisoft", "riotgames", "rockstargames", "bethesda", "thegameawards", "summergamefest"]
+# Los códigos de usuarios no fiables se guardan igualmente, pero no dan aviso.
+save_untrusted = true
+# Guardar TODO el chat de todos los canales, de cualquiera (data/chat/AAAA-MM-DD/canal.jsonl), para
+# analizarlo después. Ocupa unos 35 MB por hora con 4 canales grandes. Lo de los moderadores y los
+# anuncios se guarda aparte siempre (data/chat_mods).
+save_all = true
+# Tus cuentas de Twitch (el nombre de usuario). Si el streamer, un moderador o su bot te nombra (por
+# ejemplo Fossabot: «@tú won the giveaway!», o «@tú abre susurros»), el programa pita y saca un aviso
+# encima de todo. Lo que escriban los espectadores no cuenta.
+my_accounts = []
+# Aceptar solo códigos escritos con guiones (XXXX-XXXX-XXXX). En el chat se permite
+# también sin guiones, porque los nombres de usuario ya se filtran por otras reglas.
+require_dashes = false
+
+[screen]
+enabled = true
+# Calidad pedida a Twitch (la primera que exista). 1080p: la letra pequeña de una tarjeta
+# física en cámara necesita la resolución completa. Con muchos canales gasta ~6-8 Mbps cada uno.
+quality = "1080p60,1080p,best"
+# Fotos por segundo que se sacan de cada canal. El OCR siempre coge la más reciente.
+# Más fotos = el código se ve y se confirma antes (con 10 tarda ~0,2 s; con 3, ~0,5 s).
+# 0 = automático: 10 con hasta 6 canales y bajando hasta 3 con 20, para no saturar la GPU.
+fps_per_channel = 0
+frame_width = 1920
+frame_height = 1080
+# Decodificación de vídeo: "none" = CPU con un hilo (lo más rápido: medido ~0,3 s antes que
+# "auto", ~15 % de un núcleo por canal). "cuda" también es rápido en gráficas NVIDIA.
+hwaccel = "none"
+# Ruta de ffmpeg.exe (o "ffmpeg" si está en el PATH).
+ffmpeg = "ffmpeg"
+low_latency = true
+# Lecturas que tienen que coincidir para dar un código por bueno (1 = más rápido, más riesgo).
+min_reads = 2
+# Segundos que se recuerdan las lecturas de un mismo código para la votación.
+vote_window_s = 15
+# Cuánto tiene que cambiar alguna zona de la imagen para volver a pasar el OCR (0 = siempre).
+# Se mira por zonas: una tarjeta que aparece en un rincón de la cámara cuenta.
+change_threshold = 6
+# Aunque la imagen no cambie, se vuelve a mirar como mucho cada estos segundos.
+max_static_s = 1.0
+# Cada cuánto se vuelve a comprobar un canal que está offline.
+offline_retry_s = 60
+# Buscar también códigos QR en pantalla.
+qr = true
+# En pantalla, aceptar solo códigos con guiones (XXXX-XXXX-XXXX). Sin esto se cuelan
+# nombres de usuario de los overlays de chat ("KINGCOOKIE15"). Los QR no lo necesitan.
+require_dashes = true
+# Procesos de vídeo+OCR (0 = automático: uno por cada ~20 fotos por segundo que haya que
+# analizar, máximo 4). Medido con directos reales a 1080p: cada proceso analiza 16-24 fotos
+# por segundo y con 3 la GPU va al ~55-70 %.
+processes = 0
+# Máximo de vídeos a la vez (0 = todos). Cada directo a 1080p gasta ~8 Mbps de red: con límite
+# se bajan los de los canales de más prioridad que estén en directo y el resto espera su hueco.
+max_videos = 0
+# Dar más fotos por segundo (hasta 15) a los canales que más códigos han dado últimamente,
+# y menos al resto si hace falta. Se recalcula cada hora.
+auto_boost = true
+# Si el vídeo de un canal lleva 8 s seguidos con más de estos segundos de retraso, se reconecta
+# para volver a entrar por el directo (0 = nunca). Como mucho una vez por minuto y canal.
+# Un corte corto no cuenta: al volver, lo pendiente llega de golpe y se pone al día solo.
+max_lag_s = 3.0
+
+[ocr]
+# "fast" = motor propio optimizado (por defecto); "rapidocr" = el motor antiguo, más lento.
+engine = "fast"
+# Dónde se BUSCA el texto: "dml" = GPU por DirectML (usa la NVIDIA, sin instalar CUDA), o "cpu".
+device = "dml"
+# Dónde se LEE el texto encontrado: "gpu" (mismo dispositivo que la búsqueda) o "cpu".
+rec_device = "gpu"
+# Modelo: "tiny" (el más rápido) o "small" (algo más preciso, la mitad de rápido).
+model = "tiny"
+# Lado mayor al que se reduce el frame para buscar texto. Más alto = lee letra más pequeña, pero más lento.
+det_side = 1280
+# Confianza mínima del OCR para aceptar una lectura (0-1).
+min_text_score = 0.5
+# Hilos de OCR por proceso (0 = automático: 3) e hilos de CPU de cada uno.
+workers = 0
+cpu_threads = 1
+
+[alert]
+# Qué hacer en el PC cuando se confirma un código: copiarlo al portapapeles y pitar.
+# Esta versión pública solo avisa: no abre tiendas ni canjea nada (ver README).
+enabled = true
+copy_to_clipboard = true
+beep = true
+
+[xbox]
+# Códigos con formato de Xbox / Microsoft (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX): solo se buscan en estos
+# canales (vídeo y chat). En el resto solo se busca el formato XXXX-XXXX-XXXX. [] = en ninguno.
+channels = []
+
+[storage]
+db_path = "data/codes.db"
+# Una carpeta por código con ficha.json (toda la información), captura.jpg y zoom.jpg.
+codes_dir = "data/codigos"
+# Resumen de una línea por código, y todo en JSON (una línea por evento).
+codes_txt = "data/codigos.txt"
+codes_jsonl = "data/codigos.jsonl"
+# Cada cuántos segundos se consulta el título y la categoría de cada directo.
+metadata_interval_s = 300
+# Mensajes anteriores del chat que se guardan con cada código (contexto).
+chat_context_lines = 15

@@ -1,0 +1,12 @@
+# entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# datos locales: configuración, códigos, registros y copias
+config.toml
+data/
+logs/
+copias/
+video/

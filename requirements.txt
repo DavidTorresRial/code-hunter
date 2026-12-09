@@ -1,0 +1,7 @@
+rapidocr>=3.10,<4
+onnxruntime-directml>=1.24
+opencv-python-headless>=4.10
+numpy>=1.26
+zxing-cpp>=3.1
+streamlink>=8.6
+pyperclip>=1.11
