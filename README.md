@@ -5,9 +5,9 @@
 ![Platform](https://img.shields.io/badge/platform-Windows-555)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Real-time detection of gift codes in live streams. Code Hunter watches up to ~18 Twitch and
-YouTube live streams at once, reads both the **video** (GPU OCR + QR) and the **chat**, and the
-moment a code is confirmed it copies it to the clipboard, beeps, and files a complete record of
+Real-time detection of gift codes in live streams. Code Hunter watches many Twitch and YouTube
+live streams at once (18 on the [test machine](#performance)), reads both the **video** (GPU OCR
++ QR) and the **chat**, and the moment a code is confirmed it copies it to the clipboard, beeps, and files a complete record of
 where and when it appeared.
 
 Everything runs locally on one Windows PC. No paid APIs, no cloud services.
@@ -61,13 +61,27 @@ Video per channel (streamlink, low latency ─► FFmpeg)                       
 
 ## Performance
 
-Measured on an i9-14900HX + RTX 5070 Laptop, wired 1 Gbps network, real Twitch streams at 1080p60:
+All figures were measured on the machine below. On other hardware the number of streams it can
+handle will differ: the GPU (OCR) and the network (6-8 Mbps per 1080p stream) are the limits.
+
+| Test machine | |
+|---|---|
+| CPU | Intel Core i9-14900HX (24 cores, 32 threads) |
+| GPU | NVIDIA GeForce RTX 5070 Laptop (OCR via DirectML) |
+| RAM | 32 GB |
+| OS | Windows 11 Pro |
+| Network | Wired, 1 Gbps |
+
+Real Twitch streams at 1080p60:
 
 | Streams at once | Network | CPU | GPU | Frames analysed per second | Streams lagging |
 |---|---|---|---|---|---|
 | 6 | 49 Mbps | 15 % | 47 % | 43 | none |
 | 12 | 89 Mbps | 21 % | 52 % | 40 | none |
 | 18 | 126 Mbps | 30 % | 55 % | 48 | none |
+
+18 is the most that was tested, not a hard limit: the GPU was at ~55 %. On slower hardware the program lowers the frames per
+channel automatically when the GPU or the network can't keep up.
 
 OCR engine comparison with 20 streams at 720p:
 
