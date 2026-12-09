@@ -42,11 +42,11 @@ The story behind it, and how it works in practice, is in this
 ## How it works
 
 ```
-Chat (anonymous IRC, one connection for all channels) ─► code regex ─────────────┐
-                                                                                 ├─► record + clipboard + beep
-Video per channel (streamlink, low latency ─► FFmpeg)                            │
-  └─► N frames/s ─► GPU OCR: detect text ─► drop boxes that can't be a code ─►   │
-      recognise ─► regex ─► 2 matching reads ────────────────────────────────────┘
+Chat ─ anonymous IRC, one connection ─ code regex ──────────┐
+                                                            ├─► record
+Video ─ streamlink + FFmpeg ─ N frames/s per channel        │   clipboard
+  └─► GPU OCR: detect text ─ drop non-code boxes ─          │   beep
+      recognise ─ regex ─ 2 matching reads ─────────────────┘
 ```
 
 | Module | Role |
