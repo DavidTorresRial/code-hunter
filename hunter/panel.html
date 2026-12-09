@@ -38,8 +38,7 @@
   .top { display: flex; align-items: center; gap: 12px; padding: 14px 0 12px; flex-wrap: wrap; min-height: 64px; }
   .logo { display: flex; align-items: center; gap: 10px; font: 600 16px var(--mono); letter-spacing: 0; }
   .logo i { width: 10px; height: 10px; background: var(--accent); font-size: 0; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: var(--r-sm);
-          background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 34px; color: var(--muted); font-size: 14px; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
   .dot.ok { background: var(--ok); }
   .dot.warn { background: var(--warn); }
@@ -375,12 +374,11 @@
   <section class="tab" id="tab-canales">
     <div class="kpis" id="kpis"></div>
     <form class="add" id="addform">
-      <input id="addinput" placeholder="Añadir canal: nombre o enlace de Twitch, o @canal o enlace de canal de YouTube" autocomplete="off" spellcheck="false">
+      <input id="addinput" placeholder="Canal de Twitch o YouTube (nombre, @canal o enlace)" autocomplete="off" spellcheck="false">
       <button class="btn primary" type="submit">Añadir canal</button>
       <button class="btn" type="button" id="pauseall" hidden></button>
     </form>
-    <div class="channels" id="channels"></div>
-    <p class="hint" style="margin:0">El orden es la prioridad: con un máximo de vídeos a la vez (pestaña Ajustes), se miran primero los de arriba que estén en directo. Pulsa la imagen de un canal para elegir qué zona de la pantalla se analiza.</p>
+    <div class="channels" id="channels" title="El orden es la prioridad. Pulsa la imagen de un canal para elegir la zona que se analiza."></div>
   </section>
 
   <section class="tab" id="tab-codigos">
@@ -603,7 +601,7 @@ function updateCard(r, d, c, pos) {
   const src = c.vista_ts ? `/img/vista/${c.nombre}.jpg?t=${c.vista_ts}` : "";
   if (r.src !== src) { r.src = src; if (src) r.img.src = src; }
   r.img.hidden = !src; r.none.hidden = !!src;
-  r.none.textContent = !video ? "Solo se mira el chat de este canal" : "Aún no hay imagen de este directo.\nAparecerá a los pocos segundos de estar en directo.";
+  r.none.textContent = !video ? "Solo chat" : "Sin imagen";
   r.shot.classList.toggle("stale", !st.receiving && !!src);
   const z = c.zona;
   r.zone.hidden = !(z && src);
@@ -690,12 +688,12 @@ function renderKpis(d) {
   pa.textContent = pausedN === list.length && list.length ? "▶ Reanudar todos" : "⏸ Pausar todos";
   pa.title = pausedN === list.length ? "Volver a mirar todos los canales" : "Dejar de mirar todos los canales sin quitarlos (para pausar uno solo, usa ⏸ en su tarjeta)";
   kpiRow($("kpis"), [
-    kpi(day, "Códigos en 24 h", p ? `${p.codigos_esta_sesion} desde que está encendido` : `${d.codigos.total} guardados en total`),
+    kpi(day, "Códigos en 24 h", `${d.codigos.total} en total`),
     kpi(on ? `${liveN} de ${watched}` : "—", "Canales en directo",
-        [waitN ? `${waitN} en espera de hueco` : on ? "los demás, offline" : "el programa está apagado", pausedN ? `${pausedN} en pausa` : null].filter(Boolean).join(" · "), !!waitN),
-    kpi(on && p ? `${p.pantalla.videos_ahora}${max ? " de " + max : ""}` : "—", "Vídeos a la vez", max ? "límite puesto en Ajustes" : "sin límite"),
+        [waitN ? `${waitN} en espera` : null, pausedN ? `${pausedN} en pausa` : null].filter(Boolean).join(" · "), !!waitN),
+    kpi(on && p ? `${p.pantalla.videos_ahora}${max ? " de " + max : ""}` : "—", "Vídeos a la vez", max ? `máximo ${max}` : null),
     kpi(ocr && ocr.length ? `${Math.round(ocr.reduce((a, b) => a + b, 0) / ocr.length)} ms` : "—", "En leer cada foto",
-        late >= 1.5 ? `algún vídeo va ${num(late)} s tarde` : on ? "todos los vídeos al día" : "cuando esté encendido", late >= 1.5),
+        late >= 1.5 ? `algún vídeo va ${num(late)} s tarde` : null, late >= 1.5),
   ]);
 }
 $("pauseall").onclick = () => {
@@ -743,9 +741,8 @@ function renderCodes(d) {
   codesSig = sig;
   const n = (t) => all.filter((k) => k.tipo === t).length;
   kpiRow($("ckpis"), [
-    kpi(all.filter((k) => k.fiable).length, "Códigos fiables", all.length > all.filter((k) => k.fiable).length ? `y ${all.length - all.filter((k) => k.fiable).length} de usuarios no fiables` : "de moderadores, VIP y del streamer"),
-    kpi(n("sent"), "Avisados", "copiados al portapapeles con pitido"),
-    kpi(all.filter((k) => k.visto_otra_vez).length, "Vistos más de una vez", "el mismo código en otro canal o fuente"),
+    kpi(all.filter((k) => k.fiable).length, "Códigos fiables", all.length > all.filter((k) => k.fiable).length ? `y ${all.length - all.filter((k) => k.fiable).length} no fiables` : null),
+    kpi(n("sent"), "Avisados"),
   ]);
   const box = $("codes");
   if (!rows.length) return box.replaceChildren(h("div", { class: "empty", text: all.length ? "Ningún código con estos filtros." : "Todavía no hay códigos." }));
@@ -843,12 +840,12 @@ async function loadStats(force) {
   const live = (name) => (S ? liveInfo(S, name) : {});
   box.replaceChildren(
     kpiRow(h("div", { class: "kpis" }), [
-      kpi(s.fiables, "Códigos fiables", s.total > s.fiables ? `y ${s.total - s.fiables} no fiables (de usuarios del chat)` : "todos de gente de fiar"),
+      kpi(s.fiables, "Códigos fiables", s.total > s.fiables ? `y ${s.total - s.fiables} no fiables` : null),
       kpi(top ? top.canal : "—", "Canal que más da ahora", top ? `${plural(top.semana, "código", "códigos")} en 7 días` : ""),
       kpi(`${String(peak).padStart(2, "0")}:00`, "Hora con más códigos", plural(s.por_hora[peak], "código", "códigos")),
-      kpi(Object.entries(s.por_fuente).map(([k, v]) => `${v} ${srcName[k] || k}`).join(" · ") || "—", "De dónde salen", "pantalla, chat o QR")]),
+      kpi(Object.entries(s.por_fuente).map(([k, v]) => `${v} ${srcName[k] || k}`).join(" · ") || "—", "De dónde salen")]),
     h("div", { class: "card", style: "overflow-x:auto" },
-      h("h2", {}, "Canales ", h("small", { text: "ordenados por los que más códigos dan últimamente; a esos se les dan más fotos por segundo" })),
+      h("h2", { title: "ordenados por los que más códigos dan últimamente; a esos se les dan más fotos por segundo" }, "Canales"),
       h("table", {}, h("thead", {}, h("tr", {}, ...["Canal", "", "24 h", "7 días", "Total", "Último código", "Confirmación", "Rendimiento"].map((t, i) => h("th", { class: i >= 2 && i <= 4 ? "n" : "", text: t })))),
         h("tbody", {}, s.canales.map((c) => { const fps = live(c.canal).fotos_s_pedidas;
           return h("tr", {},
@@ -860,7 +857,7 @@ async function loadStats(force) {
             h("td", {}, fps ? `${num(fps, 0)} fotos/s ` : "— ", c.puntuacion > 0 ? h("span", { class: "tag", style: "color:var(--hot)", text: `${num(c.puntuacion)} pts`, title: "Puntuación: cada código suma 1 el día que sale y vale la mitad cada semana que pasa." }) : null));
         })))),
     h("div", { class: "two" },
-      h("div", { class: "card" }, h("h2", {}, "Por hora del día ", h("small", { text: "a qué horas salen los códigos" })),
+      h("div", { class: "card" }, h("h2", { title: "a qué horas salen los códigos" }, "Por hora del día"),
         chart(s.por_hora.map((n, i) => ({ n, label: i % 3 ? "" : String(i).padStart(2, "0"), tip: `${String(i).padStart(2, "0")}:00` })))),
       h("div", { class: "card" }, h("h2", {}, "Últimos 14 días"),
         chart(s.por_dia.map((x) => ({ n: x.codigos, label: x.dia.slice(8), tip: x.dia }))))),
@@ -895,7 +892,7 @@ async function loadData(force) {
       tile(mb(u.base_de_datos.bytes), "base de datos", "la lista de códigos"),
       u.diagnostico ? tile(mb(u.diagnostico.bytes), "diagnóstico", `se guarda ${u.diagnostico.dias} días y se borra solo`) : null]),
     h("div", { class: "card" },
-      h("h2", {}, "Borrar códigos ", h("small", { text: "se borra la ficha, las capturas y la fila de la lista. Antes de borrar te digo cuántos son." })),
+      h("h2", { title: "se borra la ficha, las capturas y la fila de la lista. Antes de borrar te digo cuántos son." }, "Borrar códigos"),
       h("div", { class: "row" }, "Borrar los códigos", days, chan, h("label", { class: "row", style: "gap:6px" }, only, "solo los no fiables"),
         h("span", { class: "grow" }),
         h("button", { class: "btn danger", text: "Ver cuántos son y borrar", onclick: () => clean(
@@ -903,7 +900,7 @@ async function loadData(force) {
           (p) => plural(p.codigos, "código", "códigos")) }))),
     h("div", { class: "card" },
       h("div", { class: "row" }, h("div", { class: "grow" }, h("h2", { style: "margin:0 0 2px", text: "Vaciar los registros" }),
-        h("span", { class: "hint", text: "Los registros solo sirven para ver qué ha pasado. El programa ya los limita a 30 MB por archivo." })),
+        null),
         h("button", { class: "btn danger", text: "Vaciar registros", onclick: () => clean({ tipo: "registros" }, (p) => plural(p.archivos, "archivo de registro", "archivos de registro")) }))),
   );
 }
@@ -917,7 +914,7 @@ function renderSettings(d) {
   settingsSig = sig;
   const set = (body, msg) => act(() => call("/api/ajustes", body), msg);
   const sw = (on, fn, title) => h("button", { class: "switch" + (on ? " on" : ""), title, role: "switch", "aria-checked": String(on), onclick: fn });
-  const field = (title, text, control) => h("div", { class: "field" }, h("div", {}, h("b", { text: title }), h("small", { text })), control);
+  const field = (title, text, control) => h("div", { class: "field", title: text }, h("div", {}, h("b", { text: title })), control);
   const max = g.max_videos;
 
   $("settings").replaceChildren(
@@ -955,11 +952,11 @@ const trustUser = (login) => act(() => call("/api/ajustes", { chat_cuenta_anadir
 
 // De quién se fía un código del chat: por su insignia (la pone Twitch) o por su nombre exacto
 const CHAT_ROLES = [
-  ["broadcaster", "El streamer", "el dueño del canal"],
-  ["moderator", "Moderadores", "los de la espada verde"],
-  ["vip", "VIP", "los del diamante"],
-  ["staff", "Personal de Twitch", "empleados de Twitch, con su insignia oficial: no se puede falsificar"],
-  ["subscriber", "Suscriptores", "ojo: cualquiera que pague puede escribir un código falso"],
+  ["broadcaster", "Streamer", ""],
+  ["moderator", "Moderadores", ""],
+  ["vip", "VIP", ""],
+  ["staff", "Personal de Twitch", ""],
+  ["subscriber", "Suscriptores", "cualquiera que pague puede escribir un código falso"],
 ];
 function chatCard(g, authors) {
   const set = (body, msg) => act(() => call("/api/ajustes", body), msg);
@@ -969,16 +966,15 @@ function chatCard(g, authors) {
   const add = () => { const v = inp.value.trim(); if (v) set({ chat_cuenta_anadir: v }, `${v}: sus códigos son de fiar`); };
   inp.onkeydown = (e) => { if (e.key === "Enter") add(); };
   return h("div", { class: "card" },
-    h("h2", {}, "Chat: de quién se fía ", h("small", { text: "sus códigos dan aviso; los del resto solo se guardan, como «no fiables»" })),
+    h("h2", { title: "sus códigos dan aviso; los del resto solo se guardan, como «no fiables»" }, "Chat: de quién se fía"),
     everyone ? h("p", { class: "hint warn", text: "En config.toml está «everyone»: se fía de todo el mundo." }) : null,
     h("div", { class: "roles" }, CHAT_ROLES.map(([r, title, text]) => {
       const on = roles.includes(r);
       return h("button", { class: "opt" + (on ? " on" : ""), onclick: () => set({ chat_rol: { rol: r, si: !on } }, `${title}: ${on ? "ya no se fían" : "se fían"} sus códigos`) },
-        h("b", { text: (on ? "✓ " : "") + title }), h("small", { text }));
+        h("b", { text: (on ? "✓ " : "") + title }), text ? h("small", { text }) : null);
     })),
     h("div", { class: "field" },
-      h("div", {}, h("b", { text: "Cuentas de confianza" }),
-        h("small", { text: "Por su nombre de usuario exacto, en cualquier canal: por ejemplo cuentas oficiales que regalen códigos. Nadie más puede usar ese nombre." })),
+      h("div", { title: "Por su nombre de usuario exacto, en cualquier canal: por ejemplo cuentas oficiales que regalen códigos." }, h("b", { text: "Cuentas de confianza" })),
       h("div", { class: "row", style: "min-width:min(100%,420px)" }, inp, h("button", { class: "btn", text: "Añadir", onclick: add }))),
     h("div", { class: "chips" }, users.length ? users.map((u) => h("span", { class: "tag sent", style: "padding-right:3px" }, u,
       h("button", { class: "icon x", text: "✕", title: `Quitar ${u}`, style: "width:18px;height:18px;margin-left:4px;font-size:11px",
@@ -989,8 +985,7 @@ function chatCard(g, authors) {
 function authorsBlock(authors) {
   const list = authors || [];
   return h("div", { class: "authors" },
-    h("div", { class: "head", style: "margin:16px 0 8px" }, h("h2", {}, "Han puesto códigos sin ser de fiar ",
-      h("small", { text: "se guardaron sin aviso. Si alguno es de fiar, pulsa «Fiarse» y sus próximos códigos darán aviso." }))),
+    h("div", { class: "head", style: "margin:16px 0 8px" }, h("h2", { title: "Sus códigos se guardaron sin aviso. Pulsa «Fiarse» para que los próximos sí avisen." }, "Códigos de usuarios no fiables")),
     list.length ? h("div", { class: "atable" },
       h("div", { class: "arow ahead" }, ["Usuario", "Qué es en el chat", "Dónde", "Códigos", ""].map((t) => h("span", { text: t }))),
       list.map((a) => h("div", { class: "arow" },
@@ -1000,7 +995,7 @@ function authorsBlock(authors) {
         h("span", { title: `El último: ${a.ultimo_codigo} (${clock(a.ultimo)})` }, h("b", { text: a.codigos }), h("span", { class: "hint", text: ` · ${ago(a.ultimo)}` })),
         a.de_confianza ? h("span", { class: "tag ok", text: "✓ ya es de confianza" })
           : h("button", { class: "btn sm", text: "Fiarse", title: `Sus próximos códigos darán aviso`, onclick: () => trustUser(a.login) }))))
-      : h("div", { class: "hint", text: "Nadie todavía: aquí saldrá quién ponga en el chat un código con formato válido sin ser de fiar." }));
+      : h("div", { class: "hint", text: "Ninguno todavía." }));
 }
 
 // ------------------------------------------------------------------ diagnóstico
@@ -1100,16 +1095,16 @@ function renderDiag(s) {
       kpi(s.caidas, "Caídas", s.caidas ? "mira «Eventos» (nivel grave)" : "ninguna", s.caidas > 0),
       kpi(s.problemas.length, "Problemas distintos", s.problemas.length ? `${dur(probTime)} en total` : "ninguno", s.problemas.length > 0),
       kpi(errs, "Errores", plural(s.eventos_por_nivel.aviso || 0, "aviso", "avisos"), errs > 0),
-      kpi(s.codigos.fiables, "Códigos", s.codigos.confirmacion_mediana_ms != null ? `confirmados en ${s.codigos.confirmacion_mediana_ms} ms (mediana)` : "en este periodo"),
-      kpi(s.casi_codigos, "Casi códigos", "lecturas que no se confirmaron", s.casi_codigos > 0)]),
+      kpi(s.codigos.fiables, "Códigos", s.codigos.confirmacion_mediana_ms != null ? `confirmados en ${s.codigos.confirmacion_mediana_ms} ms` : null),
+      kpi(s.casi_codigos, "Casi códigos", null, s.casi_codigos > 0)]),
     timelineCard(s.linea_de_tiempo),
     channelsCard(s.canales),
-    s.problemas.length ? h("div", { class: "card gap" }, h("h2", {}, "Problemas ", h("small", { text: "ordenados por el tiempo que duraron" })),
+    s.problemas.length ? h("div", { class: "card gap" }, h("h2", { title: "ordenados por el tiempo que duraron" }, "Problemas"),
       h("table", {}, h("tbody", {}, s.problemas.map((p) => h("tr", {}, h("td", { style: "width:70px" }, lvl(p.nivel)), h("td", { text: p.mensaje }),
         h("td", { class: "n", text: p.veces > 1 ? `${p.veces} veces` : "" }), h("td", { class: "n", text: dur(p.duracion_s) })))))) : null,
     pcCard(s),
     momentCard(),
-    s.errores_frecuentes.length ? h("div", { class: "card gap" }, h("h2", {}, "Errores y avisos más repetidos ", h("small", { text: "pulsa uno para ver sus detalles abajo" })),
+    s.errores_frecuentes.length ? h("div", { class: "card gap" }, h("h2", { title: "pulsa uno para ver sus detalles abajo" }, "Errores y avisos más repetidos"),
       h("table", {}, h("tbody", {}, s.errores_frecuentes.slice(0, 15).map((g) => h("tr", { style: "cursor:pointer", onclick: () => { D.text = g.mensaje.slice(0, 60); D.level = "todo"; loadEvents(true); $("evcard").scrollIntoView({ behavior: "smooth" }); } },
         h("td", { style: "width:70px" }, lvl(g.nivel)), h("td", {}, h("b", { text: (g.componente || "-") + ": " }), g.mensaje),
         h("td", { class: "n", text: `×${g.veces}` }), h("td", { class: "n hint", text: hhmm(g.ultima) })))))) : null,
@@ -1128,7 +1123,7 @@ function timelineCard(t) {
   const ticks = [0, .25, .5, .75, 1].map((f) => h("span", { text: (span > 86400 ? dayTime(t.desde + f * span).slice(0, 11) : hhmm(t.desde + f * span)) }));
   const used = new Set(t.canales.flatMap((c) => c.tramos.map((x) => x.estado)));
   return h("div", { class: "card gap" },
-    h("h2", {}, "Línea de tiempo ", h("small", { text: "qué estaba haciendo cada canal. Lo rojo es lo que hay que mirar: en directo pero sin vídeo. Pulsa en cualquier punto para ver ese momento." })),
+    h("h2", { title: "qué estaba haciendo cada canal. Lo rojo es lo que hay que mirar: en directo pero sin vídeo. Pulsa en cualquier punto para ver ese momento." }, "Línea de tiempo"),
     h("div", { class: "legend" }, Object.entries(CAT).filter(([k]) => used.has(k) || k === "apagado").map(([k, v]) => h("span", {}, h("i", { class: "s-" + k }), v))),
     t.canales.length ? h("div", { class: "tl" },
       h("span", { class: "name hint", text: "Programa" }), lane(t.programa.map((x) => ({ ...x, estado: x.estado === "apagado" ? "apagado" : "encendido" })), "Programa"),
@@ -1140,7 +1135,7 @@ function channelsCard(rows) {
   if (!rows.length) return null;
   const head = ["Canal", "En directo", "Cobertura", "Fotos/s", "Retraso máx", "Cortes", "Por retraso", "Anuncios", "Códigos", "Casi"];
   return h("div", { class: "card gap", style: "overflow-x:auto" },
-    h("h2", {}, "Canales ", h("small", { text: "cobertura = parte del tiempo en directo en la que se estaba analizando su vídeo. Si no es ~100 %, la línea de tiempo dice por qué." })),
+    h("h2", { title: "cobertura = parte del tiempo en directo en la que se estaba analizando su vídeo. Si no es ~100 %, la línea de tiempo dice por qué." }, "Canales"),
     h("table", {}, h("thead", {}, h("tr", {}, head.map((t, i) => h("th", { class: i ? "n" : "", text: t })))),
       h("tbody", {}, rows.map((c) => {
         const low = c.cobertura_pct != null && c.cobertura_pct < 90;
@@ -1180,7 +1175,7 @@ function pcCard(s) {
 function momentCard() {
   const inp = h("input", { type: "datetime-local", class: "txt", step: 1, id: "mtime", value: D.moment || "" });
   return h("div", { class: "card gap", id: "momcard" },
-    h("h2", {}, "¿Qué pasaba a una hora concreta? ", h("small", { text: "pon la hora en la que salió el código que no se pilló" })),
+    h("h2", { title: "pon la hora en la que salió el código que no se pilló" }, "¿Qué pasaba a una hora concreta?"),
     h("div", { class: "row" }, inp, h("button", { class: "btn", text: "Ver", onclick: () => inp.value && runMoment(inp.value) })),
     h("div", { id: "momout", style: "margin-top:12px" }));
 }
@@ -1219,7 +1214,7 @@ function eventRow(e) {
     h("div", { class: "head", onclick: () => { if (body.childNodes.length) body.hidden = !body.hidden; } },
       h("span", { class: "time", text: dayTime(e.ts) }), lvl(e.nivel),
       h("span", { class: "msg", text: e.mensaje }),
-      h("span", { class: "hint", text: (e.componente || "") + (photos.length ? " · 📷" : "") + (Object.keys(det).length ? " ▾" : "") })),
+      h("span", { class: "hint", text: (e.componente || "") + (photos.length ? " · foto" : "") + (Object.keys(det).length ? " ▾" : "") })),
     body);
 }
 async function loadEvents(force) {
@@ -1245,8 +1240,8 @@ async function loadNear() {
   let r;
   try { r = await call("/api/diag/eventos?" + qs({ desde, hasta, nivel: "todo", tipos: "lectura_sin_confirmar,lectura_dudosa", limite: 60 })); }
   catch { return; }
-  if (!r.eventos.length) return card.replaceChildren(h("h2", {}, "Lecturas que casi eran un código ", h("small", { text: "ninguna en este periodo" })));
-  card.replaceChildren(h("h2", {}, "Lecturas que casi eran un código ", h("small", { text: "el OCR vio algo con forma de código pero no lo dio por bueno. Si alguna era un código real, aquí sabrás por qué se escapó." })),
+  if (!r.eventos.length) return card.replaceChildren(h("h2", { title: "ninguna en este periodo" }, "Lecturas que casi eran un código"));
+  card.replaceChildren(h("h2", { title: "el OCR vio algo con forma de código pero no lo dio por bueno. Si alguna era un código real, aquí sabrás por qué se escapó." }, "Lecturas que casi eran un código"),
     h("div", { class: "shots" }, r.eventos.map((e) => { const d = e.detalles || {};
       return h("figure", {}, d.foto ? h("img", { src: "/img/diag/" + d.foto, alt: "", loading: "lazy", onclick: () => { $("bigimg").src = "/img/diag/" + d.foto; $("big").showModal(); } }) : null,
         h("figcaption", {}, h("b", { text: d.codigo || "?" }), ` · ${e.canal || ""} · ${dayTime(e.ts)}`, h("br"), h("span", { class: "hint", text: e.mensaje.replace(/^\[[^\]]+\]\s*/, "") }))); })));
@@ -1368,7 +1363,7 @@ function render(d) {
 async function refresh() {
   let d;
   try { d = await call("/api/estado"); }
-  catch { $("sdot").className = "dot"; $("stext").textContent = "Panel cerrado"; $("facts").textContent = "Vuelve a abrir panel.bat"; return; }
+  catch { $("sdot").className = "dot"; $("stext").textContent = "Desconectado"; $("facts").textContent = ""; return; }
   if (d.arranque && d.arranque !== BOOT) return location.reload();
   S = d;
   render(d);
