@@ -1372,7 +1372,7 @@ async function refresh() {
   if (tab === "diagnostico") loadDiag();
 }
 let first = "canales";
-try { first = localStorage.getItem("tab") || first; } catch {}
+try { first = location.hash.slice(1) || localStorage.getItem("tab") || first; } catch {}  // #codigos abre esa pestaña
 show(TABS.some(([t]) => t === first) ? first : "canales");
 refresh();
 setInterval(refresh, 2000);

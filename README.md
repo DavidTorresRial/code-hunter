@@ -1,11 +1,22 @@
 # Code Hunter
 
+[![tests](https://github.com/DavidTorresRial/code-hunter/actions/workflows/tests.yml/badge.svg)](https://github.com/DavidTorresRial/code-hunter/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776AB)
+![Platform](https://img.shields.io/badge/platform-Windows-555)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 Real-time detection of gift codes in live streams. Code Hunter watches up to ~18 Twitch and
 YouTube live streams at once, reads both the **video** (GPU OCR + QR) and the **chat**, and the
 moment a code is confirmed it copies it to the clipboard, beeps, and files a complete record of
 where and when it appeared.
 
 Everything runs locally on one Windows PC. No paid APIs, no cloud services.
+
+The story behind it, and how it works in practice, is in this
+**[LinkedIn post](https://www.linkedin.com/feed/update/urn:li:ugcPost:7530027332116578305/)**.
+
+![Control panel: codes detected on screen, in QR and in chat (sample data)](docs/panel.png)
+<sub>Control panel, codes tab (sample data).</sub>
 
 > **About this repository.** This is the public, *detection-only* edition of a private project.
 > See [What is not included, and why](#what-is-not-included-and-why).
